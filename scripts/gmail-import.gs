@@ -683,7 +683,10 @@ function insertTransaction(tx) {
 }
 
 function applyAccountBalanceDelta(source, delta) {
-  const listResp = supabaseRequest('/rest/v1/accounts?select=id,name', 'get');
+  const listResp = supabaseRequest(
+    '/rest/v1/accounts?select=id,name&user_id=eq.' + encodeURIComponent(IMPORT_USER_ID),
+    'get'
+  );
   if (listResp.getResponseCode() < 200 || listResp.getResponseCode() >= 300) {
     Logger.log('Failed to fetch accounts: ' + listResp.getContentText());
     return;

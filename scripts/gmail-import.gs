@@ -335,8 +335,9 @@ function parseTransactionEmail(body, subject, bank, dateHeader) {
     return 'SKIP_MARK_READ';
   }
 
-  if (/Jenis Transaksi\s*\|?\s*:?\s*\|?\s*Transaksi Poket/i.test(body) ||
-      /Status\s*\|?\s*:?\s*\|?\s*[^\n|]*Poket[^\n|]*Berhasil/i.test(body)) {
+  if (/Jenis Transaksi\s*\|?\s*:?\s*\|?\s*Transaksi Poc?ket/i.test(body) ||
+      /Status\s*\|?\s*:?\s*\|?\s*[^\n|]*Poc?ket[^\n|]*(?:Berhasil|Successful)/i.test(body) ||
+      /(?:closed|opened|ditutup|dibuka)[^\n]{0,40}Poc?ket/i.test(body)) {
     return 'SKIP_MARK_READ';
   }
 

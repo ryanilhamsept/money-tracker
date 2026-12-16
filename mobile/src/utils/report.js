@@ -253,3 +253,30 @@ export const totalSpentSinceStart = (transactions = [], todayStr = "") =>
         (t.paidAt || String(t.date).slice(0, 10) <= todayStr)
     )
     .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+// Uang "Spend Bulanan" yang sudah benar-benar keluar bulan ini -- angka yang
+// dipotong dari Budget Manual.
+//
+// Belanja kartu kredit sengaja TIDAK ikut: waktu kartunya digesek uangnya
+// belum keluar dari rekening. Yang memotong budget nanti barisnya "Bayar CC"
+// waktu tagihannya dibayar. Kalau gesekannya langsung dipotong sekarang,
+// belanja yang sama memotong budget dua kali.
+//
+// Aturan "sudah terjadi" sengaja sama persis dengan totalSpentSinceStart dan
+// kartu Pengeluaran: paidAt, atau tanggalnya sudah lewat. Dulu sisa budget
+// menjumlahkan SELURUH baris bulan ini termasuk yang tanggalnya masih di
+// depan, padahal kartu Pengeluaran di sebelahnya tidak -- dua angka yang
+// dipajang bersebelahan jadi memakai definisi yang beda, dan sisa budget
+// menyusut lebih dulu karena cicilan yang belum jatuh tempo. Selisihnya tidak
+// bisa dicocokkan ke angka mana pun di layar, jadi kelihatannya seperti
+// salah hitung.
+export const spendBulananTerpakai = (transactions = [], bulan = "", todayStr = "") =>
+  transactions
+    .filter(
+      (t) =>
+        isExpense(t) &&
+        t.danaDipakai === "Spend Bulanan" &&
+        String((t && t.date) || "").slice(0, 7) === bulan &&
+        (t.paidAt || String(t.date).slice(0, 10) <= todayStr)
+    )
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);

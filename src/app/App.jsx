@@ -14,7 +14,7 @@ import Tracker from "../components/Tracker";
 import Plan from "../components/Plan";
 import MonthlyReport from "../components/MonthlyReport";
 import YearlyReport from "../components/YearlyReport";
-import { isExpense, totalSpentSinceStart } from "../utils/report";
+import { spendBulananTerpakai, totalSpentSinceStart } from "../utils/report";
 import Accounts from "../components/Accounts";
 import Login from "../components/Login";
 import { useAccounts } from "../hooks/useAccounts";
@@ -23,7 +23,7 @@ import { useInstallments } from "../hooks/useInstallments";
 import { useTransactions } from "../hooks/useTransactions";
 import { useBudget } from "../hooks/useBudget";
 import { formatCurrency } from "../utils/currency";
-import { currentMonth, getTransactionMonth, today } from "../utils/date";
+import { currentMonth, today } from "../utils/date";
 import { supabase } from "../services/supabase";
 import { getInstallmentBaseTitle } from "../utils/installmentTitle";
 
@@ -91,11 +91,10 @@ export default function App() {
         reloadAccounts,
     });
 
-    const currentMonthSpendBulanan = useMemo(() => {
-        return transactions
-            .filter((item) => getTransactionMonth(item.date) === currentMonth() && item.danaDipakai === "Spend Bulanan" && isExpense(item))
-            .reduce((sum, item) => sum + Number(item.amount), 0);
-    }, [transactions]);
+    const currentMonthSpendBulanan = useMemo(
+        () => spendBulananTerpakai(transactions, currentMonth(), today()),
+        [transactions]
+    );
 
     const leftBudget = useMemo(() => {
         return Math.max(0, budget - currentMonthSpendBulanan);

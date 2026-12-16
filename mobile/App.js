@@ -71,7 +71,7 @@ import AccountsScreen from "./src/components/AccountsScreen";
 import PlanScreen from "./src/components/PlanScreen";
 import MonthlyReportScreen from "./src/components/MonthlyReportScreen";
 import YearlyReportScreen from "./src/components/YearlyReportScreen";
-import { isExpense, totalSpentSinceStart } from "./src/utils/report";
+import { isExpense, spendBulananTerpakai, totalSpentSinceStart } from "./src/utils/report";
 import { buildBalanceCorrection } from "./src/utils/balanceReconcile";
 import { withUsedValues } from "./src/utils/optionList";
 import JournalScreen from "./src/components/JournalScreen";
@@ -360,11 +360,8 @@ export default function App() {
   );
 
   const currentMonthSpendBulanan = useMemo(
-    () =>
-      currentMonthTransactions
-        .filter((t) => t.danaDipakai === "Spend Bulanan" && isExpense(t))
-        .reduce((sum, t) => sum + Number(t.amount), 0),
-    [currentMonthTransactions]
+    () => spendBulananTerpakai(transactions, currentMonth(), today()),
+    [transactions]
   );
 
   const leftBudget = useMemo(

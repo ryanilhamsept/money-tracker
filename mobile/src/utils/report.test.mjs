@@ -3,6 +3,7 @@
 import {
   availableYears, belongsTo, expensesInYear, totalsByKey, totalsByMonth,
   TANPA_ISI, totalSpentSinceStart, yearSummary, isCcBillPayment, isExpense,
+  spendBulananTerpakai,
 } from "./report.js";
 
 let pass = 0, fail = 0;
@@ -194,6 +195,36 @@ check("baris dari tombol Bayar tidak muncul di daftar pengeluaran",
   expensesInYear([...belanjaCc, bayarDariTombol], 2026, "2026-12-31").length, 2);
 check("belanja biasa berkategori lain tetap dihitung",
   totalSpentSinceStart([tx("2026-05-01", 70000, { category: "Makanan" })], "2026-12-31"), 70000);
+
+console.log("spendBulananTerpakai");
+const HARI_BUDGET = "2026-12-16";
+check("cuma bulan yang diminta",
+  spendBulananTerpakai([tx("2026-12-01", 100000), tx("2026-11-30", 500000)], "2026-12", HARI_BUDGET),
+  100000);
+check("baris tanggal depan belum kepotong",
+  spendBulananTerpakai([tx("2026-12-01", 100000), tx("2026-12-20", 247662)], "2026-12", HARI_BUDGET),
+  100000);
+check("baris tanggal depan ikut kalau sudah ditandai lunas",
+  spendBulananTerpakai([tx("2026-12-20", 247662, { paidAt: "2026-12-10" })], "2026-12", HARI_BUDGET),
+  247662);
+check("hari ini sendiri ikut kehitung",
+  spendBulananTerpakai([tx("2026-12-16", 50000)], "2026-12", HARI_BUDGET), 50000);
+check("belanja kartu kredit tidak memotong budget",
+  spendBulananTerpakai([tx("2026-12-01", 900000, { danaDipakai: "Spend CC" })], "2026-12", HARI_BUDGET),
+  0);
+check("bayar tagihan cc memotong budget sekali",
+  spendBulananTerpakai([tx("2026-12-02", 400000, { title: "Bayar CC BCA" })], "2026-12", HARI_BUDGET),
+  0);
+check("pemasukan tidak dihitung",
+  spendBulananTerpakai([tx("2026-12-02", 300000, { type: "income" })], "2026-12", HARI_BUDGET), 0);
+check("pindah antar rekening sendiri tidak dihitung",
+  spendBulananTerpakai([tx("2026-12-02", 5000000, { title: "Pindah dari BCA" })], "2026-12", HARI_BUDGET),
+  0);
+check("koreksi saldo tidak dihitung",
+  spendBulananTerpakai([tx("2026-12-02", 10500, { title: "Koreksi saldo Blu 2026-12-02" })], "2026-12", HARI_BUDGET),
+  0);
+check("daftar kosong jadi nol",
+  spendBulananTerpakai([], "2026-12", HARI_BUDGET), 0);
 
 console.log(`\n${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

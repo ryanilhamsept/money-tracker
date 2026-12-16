@@ -16,7 +16,7 @@ import {
 } from "../utils/date";
 import { colors } from "../theme";
 import { sortTimestamp } from "../utils/transactions";
-import { isExpense } from "../utils/report";
+import { isExpense, isIncome } from "../utils/report";
 
 function StatCard({ label, value, meta, tone }) {
   return (
@@ -171,7 +171,7 @@ export default function MonthlyReportScreen({ transactions, budget = 0, onDelete
   const monthIncomeTotal = useMemo(
     () =>
       monthTransactions
-        .filter((t) => t.type === "income")
+        .filter(isIncome)
         .reduce((sum, t) => sum + Number(t.amount), 0),
     [monthTransactions]
   );
@@ -567,7 +567,7 @@ export default function MonthlyReportScreen({ transactions, budget = 0, onDelete
                   {expanded ? (
                     <View style={styles.dayDetail}>
                       {item.transactions.map((t) => {
-                        const isIncome = t.type === "income";
+                        const barisPemasukan = t.type === "income";
                         return (
                           <View key={t.id} style={styles.detailRow}>
                             <View style={{ flex: 1 }}>
@@ -581,10 +581,10 @@ export default function MonthlyReportScreen({ transactions, budget = 0, onDelete
                             <Text
                               style={[
                                 styles.detailAmount,
-                                isIncome && styles.detailAmountIncome,
+                                barisPemasukan && styles.detailAmountIncome,
                               ]}
                             >
-                              {isIncome ? "+" : "-"}
+                              {barisPemasukan ? "+" : "-"}
                               {formatCurrency(t.amount)}
                             </Text>
 

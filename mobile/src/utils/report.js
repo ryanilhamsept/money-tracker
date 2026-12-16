@@ -35,8 +35,24 @@ export const isCcBillPayment = (t) => {
   return String(t.category || "").trim().toLowerCase() === "pembayaran cc";
 };
 
+// Pindah uang antar rekening SENDIRI bukan pemasukan dan bukan pengeluaran.
+// Duitnya cuma geser tempat: satu rekening turun, satunya naik. Kalau ikut
+// dijumlah, transfer Rp 5 juta dari BCA ke blu bikin "pemasukan bulan ini"
+// naik 5 juta padahal tidak ada uang baru yang datang.
+//
+// Penandanya judul berawalan "Pindah dari" -- konvensi yang sama dipakai
+// accountBalance.js, yang justru PERLU baris ini supaya DUA saldonya
+// bergerak. Jadi barisnya tetap ada dan tetap mengubah saldo; yang berubah
+// cuma: dia tidak dihitung sebagai uang masuk maupun uang keluar.
+export const isAccountMove = (t) =>
+  String((t && t.title) || "").trim().toLowerCase().startsWith("pindah dari");
+
 /** Transaksi yang benar-benar uang keluar -- bukan pemasukan, bukan transfer. */
-export const isExpense = (t) => !!t && t.type !== "income" && !isCcBillPayment(t);
+export const isExpense = (t) =>
+  !!t && t.type !== "income" && !isCcBillPayment(t) && !isAccountMove(t);
+
+/** Pemasukan yang benar-benar uang baru -- bukan pindah antar rekening. */
+export const isIncome = (t) => !!t && t.type === "income" && !isAccountMove(t);
 
 
 export const yearOf = (date) => String(date || "").slice(0, 4);

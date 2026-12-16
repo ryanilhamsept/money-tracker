@@ -1,4 +1,4 @@
-import { isCcBillPayment } from "./report";
+import { isAccountMove, isCcBillPayment } from "./report";
 
 const normalizeName = (value) => String(value || "").trim().toLowerCase();
 
@@ -63,6 +63,27 @@ const getTransactionAccountEffects = (accounts, transaction) => {
   if (amount <= 0) return [];
 
   const isIncome = transaction.type === "income";
+
+  if (isAccountMove(transaction)) {
+    // Satu baris, DUA akun: rekening tujuan naik, rekening asal turun.
+    // Tujuannya `source` (rekening yang nerima dan yang ngirim emailnya);
+    // asalnya dibaca dari judul, "Pindah dari BCA".
+    const effects = [];
+    const sign = isIncome ? -1 : 1;
+
+    const tujuan = findAccountForSource(accounts, transaction.source);
+    if (tujuan) effects.push({ account: tujuan, amount: amount * sign });
+
+    const asal = findAccountForSource(
+      accounts,
+      String(transaction.title || "").replace(/^\s*pindah\s+dari\s*/i, "")
+    );
+    if (asal && (!tujuan || asal.id !== tujuan.id)) {
+      effects.push({ account: asal, amount: amount * -sign });
+    }
+
+    return effects;
+  }
 
   if (isCcBillPayment(transaction)) {
     const effects = [];

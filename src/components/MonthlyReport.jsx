@@ -45,7 +45,7 @@ import {
 } from "../utils/date";
 import { formatCurrency } from "../utils/currency";
 import { reviewSpending, replyToReview } from "../services/api";
-import { isExpense } from "../utils/report";
+import { isExpense, isIncome } from "../utils/report";
 const categoryIcons = {
     "Account Transfer": {
         icon: ArrowLeftRight,
@@ -239,9 +239,9 @@ export default function MonthlyReport({ transactions, budget = 0, deleteTransact
                 amount: list
                     .filter(isExpense)
                     .reduce((sum, item) => sum + Number(item.amount), 0),
-                incomeCount: list.filter((item) => item.type === "income").length,
+                incomeCount: list.filter(isIncome).length,
                 incomeAmount: list
-                    .filter((item) => item.type === "income")
+                    .filter(isIncome)
                     .reduce((sum, item) => sum + Number(item.amount), 0),
             }));
     }, [monthlyTransactions]);
@@ -956,7 +956,7 @@ export default function MonthlyReport({ transactions, budget = 0, deleteTransact
                                                     const categoryData =
                                                         categoryIcons[t.category] || categoryIcons["Miscellaneous"];
                                                     const Icon = categoryData.icon;
-                                                    const isIncome = t.type === "income";
+                                                    const barisPemasukan = t.type === "income";
                                                     return (
                                                         <div
                                                             key={t.id}
@@ -980,10 +980,10 @@ export default function MonthlyReport({ transactions, budget = 0, deleteTransact
                                                             <div className="flex shrink-0 items-center gap-2">
                                                                 <p
                                                                     className={`font-black ${
-                                                                        isIncome ? "text-emerald-400" : "text-rose-400"
+                                                                        barisPemasukan ? "text-emerald-400" : "text-rose-400"
                                                                     }`}
                                                                 >
-                                                                    {isIncome ? "+" : "-"}
+                                                                    {barisPemasukan ? "+" : "-"}
                                                                     {formatCurrency(t.amount)}
                                                                 </p>
 

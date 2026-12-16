@@ -1,5 +1,6 @@
 // Dijalankan juga terhadap salinan web lewat scratchpad.
 import { getAccountBalanceDeltas } from "./accountBalance.js";
+import { isExpense, isIncome } from "./report.js";
 
 let pass = 0, fail = 0;
 const check = (nama, dapat, harap) => {
@@ -52,6 +53,36 @@ check("belanja kartu nambah utang",
     id: "z", title: "SHOPEE.CO.ID", source: "Credit Card - BCA",
     danaDipakai: "Spend CC", type: "expense", amount: 831820,
   })), [["CC BCA", 831820]]);
+
+// Pindah uang antar rekening sendiri: BCA 1 Des kirim Rp 5 juta ke blu.
+// Satu baris, dua akun -- dan bukan pemasukan maupun pengeluaran.
+const blu = { id: "blu", name: "Blu", type: "Bank" };
+const akunPindah = [bca, blu, ccBca];
+const pindah = {
+  id: "p", title: "Pindah dari BCA", category: "Account Transfer",
+  source: "Blu", danaDipakai: "", type: "income",
+  date: "2026-12-01", time: "11:12", amount: 5000000,
+};
+
+console.log("\npindah uang antar rekening sendiri");
+
+check("tambah baris: blu naik, BCA turun",
+  ringkas(getAccountBalanceDeltas(akunPindah, null, pindah)),
+  [["BCA", -5000000], ["Blu", 5000000]]);
+
+check("hapus baris: dua-duanya balik",
+  ringkas(getAccountBalanceDeltas(akunPindah, pindah, null)),
+  [["BCA", 5000000], ["Blu", -5000000]]);
+
+check("tidak dihitung sebagai pemasukan", isIncome(pindah), false);
+check("tidak dihitung sebagai pengeluaran", isExpense(pindah), false);
+
+check("pemasukan dari orang lain tetap dihitung",
+  isIncome({ ...pindah, title: "RIZKI FADILAH" }), true);
+
+check("asal tidak ketemu: blu tetap naik, tidak ada efek menggantung",
+  ringkas(getAccountBalanceDeltas(akunPindah, null, { ...pindah, title: "Pindah dari Jenius" })),
+  [["Blu", 5000000]]);
 
 console.log(`\n${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

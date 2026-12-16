@@ -1,0 +1,199 @@
+// Tes importir Gmail. Jalankan: node scripts/gmail-import.test.mjs
+//
+// Semua badan email di bawah ini disalin dari email ASLI, bukan dikarang.
+// Itu penting: tiga bug terpisah hari ini semuanya lahir dari menebak format
+// email -- BCA mengirim template yang sama dalam dua bahasa, dan pola yang
+// cuma hafal satu diam-diam meleset tanpa error.
+//
+// gmail-import.gs jalan di Apps Script, jadi tidak bisa di-import langsung.
+// Fungsi murninya dipotong dari berkasnya lalu dijalankan di sini.
+import { readFileSync } from "node:fs";
+
+const src = readFileSync(new URL("./gmail-import.gs", import.meta.url), "utf8");
+const ambilFungsi = (nama) => {
+  const i = src.indexOf("function " + nama + "(");
+  if (i < 0) throw new Error("fungsi tidak ketemu: " + nama);
+  let d = 0;
+  for (let k = src.indexOf("{", i); k < src.length; k++) {
+    if (src[k] === "{") d++;
+    else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); }
+  }
+};
+const ambilKonstanta = (nama) => {
+  const i = src.indexOf("const " + nama + " =");
+  if (i < 0) throw new Error("konstanta tidak ketemu: " + nama);
+  let d = 0;
+  for (let k = i; k < src.length; k++) {
+    const c = src[k];
+    if ("[{(".includes(c)) d++;
+    else if ("]})".includes(c)) d--;
+    else if (c === ";" && !d) return src.slice(i, k + 1) + "\n";
+  }
+};
+
+// OWNER_NAME sengaja TIDAK diambil dari berkas aslinya: berkas tes ini ikut
+// masuk repo, dan nama pemilik beserta nomor rekening tidak perlu ada di
+// dalamnya. Yang diuji perilakunya, bukan namanya -- pola di bawah menirukan
+// bentuk aslinya, termasuk bagian belakang yang opsional, supaya kasus "nama
+// dipotong di tengah oleh blu" tetap terwakili.
+const prelude = "const Utilities={formatDate:(d)=>d.toISOString().slice(0,10)};"
+  + "const OWNER_NAME=/nama\\s*pemilik(?:\\s*lengkap)?/i;"
+  + ["RECIPIENT_LABELS", "BANK_CONFIG", "GRAB_PAYMENT_SOURCES",
+     "UNKNOWN_BANK", "INDO_MONTHS"].map(ambilKonstanta).join("");
+const fungsi = ["isTransferToSelf", "parseTransactionEmail", "headerDateFallback",
+  "extractLabelledAmount", "extractAmount", "extractDateTime", "extractTitle",
+  "isAccountTransfer", "remapKnownMerchant", "paidByCreditCard",
+  "extractGrabPaymentSource", "parseRupiah", "parseIDR", "parseIndoDate",
+  "guessCategory"].map(ambilFungsi).join("\n");
+
+const mod = new Function(
+  prelude + fungsi + "; return { parseTransactionEmail, BANK_CONFIG, UNKNOWN_BANK };"
+)();
+const bankDari = (from) =>
+  mod.BANK_CONFIG.find((b) => from.toLowerCase().indexOf(b.match) !== -1) || mod.UNKNOWN_BANK;
+
+const E = {
+  bcaTransferOrangLain: `Hello NAMA PEMILIK LENGKAP,
+Status : Successful
+Transaction Date : 29 Nov 2026 07:24:28
+Transfer Type : Transfer to BANK MANDIRI
+Beneficiary Name : RAYHAN PRASTYA
+Amount : IDR 200,000.00
+Transfer Method : BI FAST`,
+
+  bcaTransferDiriSendiri: `Hello NAMA PEMILIK LENGKAP,
+Status : Successful
+Transfer Type : Transfer to BANK MANDIRI
+Beneficiary Name : NAMA PEMILIK LENGKAP
+Transaction Date : 29 Nov 2026 09:58:56
+Amount : IDR 1,000,000.00`,
+
+  bcaQrisKartuKredit: `Hello NAMA PEMILIK LENGKAP,
+Status : Successful
+Transaction Date : 26 Nov 2026 19:55:41
+Transaction Type : QRIS Payment
+Payment to : MANZONE METROPOLITANMAL
+Merchant Location : BEKASI, 17148, ID
+Source of Fund : BCA KKI 5890 - **** - **** - **66
+Total Payment : IDR 399,900.00`,
+
+  bcaQrisDebit: `Hello NAMA PEMILIK LENGKAP,
+Status : Successful
+Transaction Date : 26 Nov 2026 12:42:06
+Transaction Type : QRIS Payment
+Payment to : WARUNG SEBELAH
+Source of Fund : 5770xxxx17
+Total Payment : IDR 25,000.00`,
+
+  bayarTagihanInggris: `Hello NAMA PEMILIK LENGKAP,
+Status : Successful
+Transaction Date : 26 Nov 2026 11:11:34
+Transaction Type : Credit Card & Paylater - BCA
+Source of Fund : 5770****17
+Total Bill : IDR 2,813,029.00
+Total Payment : IDR 2,813,029.00`,
+
+  bayarTagihanIndonesia: `Hello NAMA PEMILIK LENGKAP,
+Status : Successful
+Transaction Date : 10 Nov 2026 09:12:00
+Jenis Transaksi : Kartu Kredit & Paylater - BCA
+Sumber dana : 5770****17
+Total Bayar : Rp 1.500.000`,
+
+  poketInggris: `Hi NAMA PEMILIK LENGKAP,
+Status : Transfer Pocket Successful
+Transaction Date : 29 Nov 2026 07:19:04
+Amount : IDR 300,000.00`,
+
+  poketIndonesia: `Status : Transaksi Poket Berhasil
+Transaction Date : 20 Okt 2026 09:00:00
+Amount : IDR 250,000.00`,
+
+  poketTutup: `Hi NAMA PEMILIK LENGKAP,
+You have just closed your Rupiah Pocket through myBCA.
+Status : Successful
+Transaction Date : 29 Nov 2026 07:20:01
+Amount : IDR 1,000,000.00`,
+
+  bluMasukSendiri: `| Hai *NAMA*, Ada transaksi masuk ke rekening bluAccount kamu. Ini detailnya: |
+| Nominal Transfer |
+| Rp5.000.000,00 |
+| NAMA PEMILIK LENGKA BCA | | NAMA PEMILIK LENGKAP bluAccount 0000 0000 0000 |
+| Tgl & Jam Transaksi |
+| 01 Des 2026 11:12:49 WIB |`,
+
+  bluRefund: `Hai NAMA,
+Pengembalian Dana ke bluAccount-mu telah berhasil.
+Nominal
+Rp20.000,00
+“Koreksi Transaksi QRIS TAP”
+Tgl & Jam Transaksi
+24 Nov 2026 02:00:04 WIB`,
+
+  bniKartuKredit: `Yth. Bapak/Ibu NAMA PEMILIK,
+Nama Merchant : QRIS-TITIK DESA KOTA
+Nominal Transaksi : Rp 77.000
+Tanggal Transaksi : 21/11/2026 15:21`,
+
+  wondrQris: `Hai, NAMA PEMILIK LENGKAP
+Penerima
+TITIK DESA KOTA WISATA
+Sumber dana
+NAMA PEMILIK LENGKAP
+BNI Mastercard Titanium • 5241 25** **** 8402
+Tanggal 21 Nov 2026
+Waktu 15:21:36 WIB
+Nominal Rp77.000
+Total Rp77.000`,
+};
+E.bluMasukOrangLain = E.bluMasukSendiri
+  .replace("NAMA PEMILIK LENGKA BCA |", "PENGIRIM LAIN BCA |")
+  .replace("Rp5.000.000,00", "Rp28.000,00");
+
+const BCA = "bca@bca.co.id";
+const BLU = "receipts@blubybcadigital.id";
+const BNI_CC = "bnicreditcard@bni.co.id";
+const WONDR = "wondr@bni.co.id";
+
+const KASUS = [
+  ["transfer BCA ke orang lain tercatat", BCA, E.bcaTransferOrangLain,
+    { title: "RAYHAN PRASTYA", amount: 200000, category: "Account Transfer", source: "BCA" }],
+  ["transfer BCA ke diri sendiri dilewati", BCA, E.bcaTransferDiriSendiri, "SKIP"],
+  ["QRIS BCA pakai kartu kredit", BCA, E.bcaQrisKartuKredit,
+    { title: "MANZONE METROPOLITANMAL", amount: 399900, source: "Credit Card - BCA", dana_dipakai: "Spend CC" }],
+  ["QRIS BCA pakai rekening tetap debit", BCA, E.bcaQrisDebit,
+    { title: "WARUNG SEBELAH", amount: 25000, source: "BCA", dana_dipakai: "Spend Bulanan" }],
+  ["bayar tagihan CC template Inggris", BCA, E.bayarTagihanInggris,
+    { title: "Bayar CC BCA", amount: 2813029, category: "Account Transfer", source: "BCA" }],
+  ["bayar tagihan CC template Indonesia", BCA, E.bayarTagihanIndonesia,
+    { title: "Bayar CC BCA", amount: 1500000, category: "Account Transfer", source: "BCA" }],
+  ["BCA Poket versi Inggris dilewati", BCA, E.poketInggris, "SKIP"],
+  ["BCA Poket versi Indonesia dilewati", BCA, E.poketIndonesia, "SKIP"],
+  ["BCA Poket ditutup dilewati", BCA, E.poketTutup, "SKIP"],
+  ["blu: kiriman dari rekening sendiri jadi pindah antar akun", BLU, E.bluMasukSendiri,
+    { title: "Pindah dari BCA", amount: 5000000, date: "2026-12-01", time: "11:12",
+      category: "Account Transfer", source: "Blu", type: "income" }],
+  ["blu: kiriman dari orang lain tetap pemasukan", BLU, E.bluMasukOrangLain,
+    { title: "PENGIRIM LAIN BCA", amount: 28000, category: "Transfer Masuk", type: "income" }],
+  ["blu: pengembalian dana jadi pemasukan Refund", BLU, E.bluRefund,
+    { title: "Refund Koreksi Transaksi QRIS TAP", amount: 20000, category: "Refund", type: "income" }],
+  ["kartu kredit BNI", BNI_CC, E.bniKartuKredit,
+    { title: "QRIS-TITIK DESA KOTA", amount: 77000, time: "15:21", source: "Credit Card - BNI", dana_dipakai: "Spend CC" }],
+  ["QRIS wondr pakai kartu kredit BNI", WONDR, E.wondrQris,
+    { title: "TITIK DESA KOTA WISATA", amount: 77000, time: "15:21", source: "Credit Card - BNI", dana_dipakai: "Spend CC" }],
+];
+
+let lolos = 0, gagal = 0;
+for (const [nama, dari, body, harap] of KASUS) {
+  const h = mod.parseTransactionEmail(body, "Internet Transaction Journal",
+    bankDari(dari), "Tue, 01 Dec 2026 11:12:49 +0700");
+  const ok = harap === "SKIP"
+    ? h === "SKIP_MARK_READ"
+    : typeof h === "object" && h !== null &&
+      Object.entries(harap).every(([k, v]) => h[k] === v);
+  if (ok) lolos++; else gagal++;
+  console.log((ok ? "  OK   " : "GAGAL  ") + nama);
+  if (!ok) console.log("         dapat " + JSON.stringify(h));
+}
+console.log(`\n${lolos} lolos, ${gagal} gagal`);
+process.exit(gagal ? 1 : 0);

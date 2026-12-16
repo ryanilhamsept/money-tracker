@@ -299,6 +299,38 @@ function parseTransactionEmail(body, subject, bank, dateHeader) {
     };
   }
 
+  const bluMasuk = /Ada transaksi masuk ke rekening bluAccount/i.test(body)
+    ? body.match(/\|\s*([^|\n]{3,60}?)\s*\|\s*\|\s*[^|\n]*bluAccount/i)
+    : null;
+  if (bluMasuk) {
+    const pengirim = bluMasuk[1].trim();
+    const nominal = extractLabelledAmount(body, 'Nominal Transfer') || extractAmount(body);
+    const kapan = extractDateTime(body, dateHeader);
+    const dariSendiri = OWNER_NAME.test(pengirim);
+    // Barisnya berbentuk '<nama lengkap> <BANK>'. Nama pemiliknya sering
+    // dipotong blu ('RYAN ILHAM SEPTIYA'), jadi membuang OWNER_NAME saja
+    // menyisakan potongan nama. Yang diambil kata terakhir -- itu banknya.
+    const kata = pengirim.replace(/[^A-Za-z ]+/g, ' ').trim().split(/\s+/);
+    const asal = kata.length >= 2 && /^bank$/i.test(kata[kata.length - 2])
+      ? kata.slice(-2).join(' ')
+      : kata[kata.length - 1] || '';
+
+    if (dariSendiri && !asal) return 'SKIP_MARK_READ';
+
+    return {
+      title: dariSendiri ? 'Pindah dari ' + asal : pengirim,
+      date: kapan.date || headerDateFallback(dateHeader),
+      time: kapan.time,
+      amount: nominal || 0,
+      category: !nominal || !kapan.date
+        ? 'Perlu Dicek'
+        : (dariSendiri ? 'Account Transfer' : 'Transfer Masuk'),
+      source: bank.source,
+      dana_dipakai: '',
+      type: 'income',
+    };
+  }
+
   if (/dana masuk|transaksi masuk|transfer masuk/i.test(body)) {
     return 'SKIP_MARK_READ';
   }
@@ -442,7 +474,11 @@ function extractAmount(body) {
 }
 
 function extractDateTime(body, dateHeader) {
-  const dateRe = /(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{2,4})/g;
+  // [ \t] bukan \s: \s ikut mencakup baris baru, dan itu bikin angka di
+  // ujung satu baris nyambung ke kata di baris berikutnya. Pola palsu itu
+  // MENELAN tanggal aslinya -- '8402\nTanggal 21' kecocokan duluan, lalu
+  // '21 Nov 2026' yang benar sudah terlewati dan tanggalnya jadi kosong.
+  const dateRe = /(\d{1,2})[ \t]+([A-Za-z]{3,9})[ \t]+(\d{2,4})/g;
   let dm;
   let date = null;
   let matchIndex = -1;
@@ -668,6 +704,10 @@ function insertTransaction(tx) {
 
     if (/^bayar cc/i.test(tx.title)) {
       applyAccountBalanceDelta(tx.title.replace(/^bayar\s+/i, '').trim(), delta);
+    }
+
+    if (/^pindah dari/i.test(tx.title)) {
+      applyAccountBalanceDelta(tx.title.replace(/^pindah\s+dari\s*/i, '').trim(), -delta);
     }
 
     return true;

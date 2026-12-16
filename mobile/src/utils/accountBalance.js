@@ -1,4 +1,4 @@
-import { isAccountMove, isCcBillPayment } from "./report";
+import { isAccountMove, isCcBillPayment } from "./report.js";
 
 const normalizeName = (value) => String(value || "").trim().toLowerCase();
 

@@ -62,7 +62,7 @@ const emptyNewAccount = {
   color: CARD_COLORS[0],
 };
 
-export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBalance, onUpdateFields, installments = [], onDeleteInstallment, transactions = [], onDeleteTransaction, onMarkPaid, onUpdateTransaction, onUpdateInstallment }) {
+export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBalance, onUpdateFields, installments = [], onDeleteInstallment, transactions = [], onDeleteTransaction, onMarkPaid, onUpdateTransaction, onUpdateInstallment, onReconcile }) {
   // Dulu nyentang satu kotak langsung nandai lunas satu baris, jadi melunasi
   // cicilan 6x berarti enam kali konfirmasi. Sekarang centangnya memilih dulu,
   // persis app web, dan pelunasannya dilakukan sekali buat semua yang dipilih.
@@ -167,6 +167,12 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  // Cocokkan saldo: saldo app bisa melenceng dari bank selamanya karena
+  // sebagian kejadian tidak pernah terbaca importir -- blu tidak mengirim email
+  // untuk cashback dan nota koreksi. Mirror dari Accounts.jsx (web).
+  const [reconcilingId, setReconcilingId] = useState(null);
+  const [reconcileVal, setReconcileVal] = useState("");
+  const [reconcileBusy, setReconcileBusy] = useState(false);
   const [editBalanceVal, setEditBalanceVal] = useState("");
   const [editCardVal, setEditCardVal] = useState({ startingBalance: "", totalLimit: "", dueDate: "" });
   const [newAccount, setNewAccount] = useState(emptyNewAccount);
@@ -360,6 +366,18 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
     }
   };
 
+  const handleReconcile = async (account) => {
+    if (reconcileBusy) return;
+    setReconcileBusy(true);
+    try {
+      await onReconcile?.(account, parseAmount(reconcileVal));
+      setReconcilingId(null);
+      setReconcileVal("");
+    } finally {
+      setReconcileBusy(false);
+    }
+  };
+
   const renderAccountCard = (account) => {
     const isCard = account.type === "Kartu Kredit";
     const isEditing = editingId === account.id;
@@ -510,6 +528,15 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
                 {formatCurrency(account.startingBalance)}
               </Text>
               <Pressable
+                style={[styles.reconcileToggle, styles.iconButtonSpaced]}
+                onPress={() => {
+                  setReconcilingId(reconcilingId === account.id ? null : account.id);
+                  setReconcileVal("");
+                }}
+              >
+                <Text style={styles.reconcileToggleText}>Cocokkan</Text>
+              </Pressable>
+              <Pressable
                 style={[styles.iconButton, styles.iconButtonSpaced]}
                 onPress={() => startEdit(account)}
               >
@@ -524,6 +551,47 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
             </View>
           )}
         </View>
+
+        {reconcilingId === account.id && (
+          <View style={styles.reconcilePanel}>
+            <Text style={styles.reconcileTitle}>
+              Saldo {account.name} di aplikasi bank sekarang
+            </Text>
+            <Text style={styles.reconcileNote}>
+              Di app: {formatCurrency(account.startingBalance)}. Selisihnya dicatat
+              sebagai satu baris koreksi, bukan menimpa angka saldo.
+            </Text>
+            <View style={styles.reconcileRow}>
+              <TextInput
+                style={styles.reconcileInput}
+                keyboardType="numeric"
+                autoFocus
+                value={reconcileVal}
+                onChangeText={(v) => setReconcileVal(formatThousands(v))}
+                placeholder="contoh: 2.223.384"
+                placeholderTextColor="#7aa0b8"
+              />
+              <Pressable
+                style={[styles.reconcileSave, reconcileBusy && styles.disabled]}
+                onPress={() => handleReconcile(account)}
+                disabled={reconcileBusy}
+              >
+                <Text style={styles.reconcileSaveText}>
+                  {reconcileBusy ? "..." : "Simpan"}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={styles.reconcileCancel}
+                onPress={() => {
+                  setReconcilingId(null);
+                  setReconcileVal("");
+                }}
+              >
+                <Text style={styles.reconcileCancelText}>Batal</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
 
         {isCardEditing ? (
           <View style={styles.editCardPanel}>
@@ -1409,6 +1477,17 @@ const styles = StyleSheet.create({
   driftNote: { color: "rgba(255,255,255,0.6)", fontSize: 11, fontWeight: "700", marginTop: 2 },
   driftButton: { borderColor: "rgba(255,255,255,0.4)", borderWidth: 1, borderRadius: 10, paddingVertical: 7, marginTop: 8 },
   driftButtonText: { color: "#ffffff", fontSize: 12, fontWeight: "700", textAlign: "center" },
+  reconcileToggle: { height: 34, borderRadius: 17, borderWidth: 1, borderColor: "#0f5479", backgroundColor: "#083c5a", alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  reconcileToggleText: { color: "#9cbed4", fontSize: 11, fontWeight: "800" },
+  reconcilePanel: { backgroundColor: "rgba(56,189,248,0.1)", borderColor: "rgba(56,189,248,0.3)", borderWidth: 1, borderRadius: 16, padding: 12, marginTop: 12 },
+  reconcileTitle: { color: "#7dd3fc", fontSize: 12, fontWeight: "800" },
+  reconcileNote: { color: "#9cbed4", fontSize: 11, fontWeight: "700", marginTop: 2, lineHeight: 15 },
+  reconcileRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
+  reconcileInput: { flex: 1, backgroundColor: "#083c5a", borderColor: "#0f5479", borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, color: "#e8f3fb", fontSize: 13, fontWeight: "800" },
+  reconcileSave: { backgroundColor: "#0ea5e9", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 9 },
+  reconcileSaveText: { color: "#ffffff", fontSize: 12, fontWeight: "900" },
+  reconcileCancel: { borderColor: "#0f5479", borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  reconcileCancelText: { color: "#9cbed4", fontSize: 12, fontWeight: "800" },
   editCardPanel: { backgroundColor: colors.surfaceMuted, borderRadius: 16, padding: 14, gap: 10 },
   editCardRow: { flexDirection: "row", gap: 10 },
   editCardField: { flex: 1, gap: 6 },

@@ -25,9 +25,9 @@
 // pembayaran di app (bayarnya lewat myBCA), jadi itu bikin utang lama
 // kehitung lagi.
 
-import { getCurrentCycleStart, getOutstandingWindowStart, getStatementDay } from "./billingCycle";
-import { findCreditCardForSource } from "./accountBalance";
-import { isCcBillPayment } from "./report";
+import { getCurrentCycleStart, getOutstandingWindowStart, getStatementDay } from "./billingCycle.js";
+import { findCreditCardForSource } from "./accountBalance.js";
+import { isCcBillPayment } from "./report.js";
 
 // Bayar tagihan dan refund mengurangi, belanja menambah. Baris dari tombol
 // Bayar Tagihan ikut tersaring ke sini karena sumbernya nama kartunya sendiri

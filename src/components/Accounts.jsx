@@ -20,6 +20,7 @@ import { formatCurrency, formatThousands, parseAmount } from "../utils/currency"
 import { findCreditCardForSource } from "../utils/accountBalance";
 import { getOutstandingWindowStart, getStatementDay } from "../utils/billingCycle";
 import { recomputeCardUsed, splitCardOutstanding } from "../utils/creditCardUsed";
+import { buildBalanceCorrection } from "../utils/balanceReconcile";
 import {
     getInstallmentBaseTitle,
     formatInstallmentTitle,
@@ -54,6 +55,7 @@ export default function Accounts({
     deleteAccount,
     updateStartingBalance,
     updateAccountFields,
+    addTransaction,
     installments = [],
     deleteInstallment,
     transactions = [],
@@ -75,6 +77,12 @@ export default function Accounts({
     const [expandedGroups, setExpandedGroups] = useState({});
     const [selectedPaidIds, setSelectedPaidIds] = useState(new Set());
     const [confirmingPaidIds, setConfirmingPaidIds] = useState(null);
+    // Cocokkan saldo: saldo di app selalu bisa melenceng dari bank, dan
+    // sebagian penyebabnya tidak pernah terbaca importir (cashback, nota
+    // koreksi, gesek EDC yang tidak dikirimi email sama sekali).
+    const [reconcilingId, setReconcilingId] = useState(null);
+    const [reconcileVal, setReconcileVal] = useState("");
+    const [reconcileBusy, setReconcileBusy] = useState(false);
     const [markingPaidLoading, setMarkingPaidLoading] = useState(false);
 
     const toggleSelectedPaid = (id) => {
@@ -257,6 +265,35 @@ export default function Accounts({
         const utilization = totalLimit > 0 ? (used / totalLimit) * 100 : 0;
         return { totalLimit, used, remaining: totalLimit - used, utilization };
     }, [creditCardAccounts, installments]);
+
+    const handleReconcile = async (account) => {
+        if (reconcileBusy) return;
+        const koreksi = buildBalanceCorrection({
+            account,
+            saldoAsli: parseAmount(reconcileVal),
+            date: new Date().toISOString().split("T")[0],
+            time: new Date().toTimeString().slice(0, 5),
+        });
+
+        // null = kolom kosong, bukan angka, atau saldonya memang sudah sama.
+        // Tidak ada yang perlu dicatat, dan diam-diam bikin baris Rp 0 cuma
+        // menambah sampah.
+        if (!koreksi) {
+            setReconcilingId(null);
+            setReconcileVal("");
+            return;
+        }
+
+        setReconcileBusy(true);
+        try {
+            const { selisih, ...baris } = koreksi;
+            await addTransaction?.({ ...baris, id: crypto.randomUUID() });
+            setReconcilingId(null);
+            setReconcileVal("");
+        } finally {
+            setReconcileBusy(false);
+        }
+    };
 
     const handleAddSubmit = async (e) => {
         e.preventDefault();
@@ -483,6 +520,18 @@ export default function Accounts({
                         {!isEditing && (
                             <div className="flex items-center gap-1">
                                 <button
+                                    onClick={() => {
+                                        setReconcilingId(
+                                            reconcilingId === account.id ? null : account.id
+                                        );
+                                        setReconcileVal("");
+                                    }}
+                                    title="Cocokkan saldo dengan aplikasi bank"
+                                    className="inline-flex h-9 items-center justify-center rounded-full border border-slate-100 bg-surface px-3 text-xs font-bold text-slate-500 hover:bg-slate-50 transition"
+                                >
+                                    Cocokkan
+                                </button>
+                                <button
                                     onClick={() => handleEditClick(account)}
                                     title="Ubah Saldo Awal"
                                     className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-100 bg-surface text-slate-500 hover:bg-slate-50 transition"
@@ -499,6 +548,47 @@ export default function Accounts({
                             </div>
                         )}
                     </div>
+
+                    {reconcilingId === account.id && (
+                        <div className="mt-3 rounded-2xl border border-sky-100 bg-sky-50 p-3">
+                            <p className="text-xs font-bold text-sky-700">
+                                Saldo {account.name} di aplikasi bank sekarang
+                            </p>
+                            <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                                Di app: {formatCurrency(account.balance)}. Selisihnya dicatat
+                                sebagai satu baris koreksi, bukan menimpa angka saldo.
+                            </p>
+                            <div className="mt-2 flex items-center gap-2">
+                                <input
+                                    autoFocus
+                                    inputMode="numeric"
+                                    value={reconcileVal}
+                                    onChange={(e) =>
+                                        setReconcileVal(formatThousands(e.target.value))
+                                    }
+                                    placeholder="contoh: 2.223.384"
+                                    className="w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-sky-500/30"
+                                />
+                                <button
+                                    onClick={() => handleReconcile(account)}
+                                    disabled={reconcileBusy}
+                                    className="shrink-0 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-4 py-2 text-xs font-bold text-white shadow disabled:opacity-50"
+                                >
+                                    {reconcileBusy ? "..." : "Simpan"}
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setReconcilingId(null);
+                                        setReconcileVal("");
+                                    }}
+                                    className="shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-500"
+                                >
+                                    Batal
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                 </div>
 
                 {isCardEditing ? (

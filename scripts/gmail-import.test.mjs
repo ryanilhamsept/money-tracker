@@ -161,8 +161,12 @@ const KASUS = [
   ["transfer BCA ke diri sendiri dilewati", BCA, E.bcaTransferDiriSendiri, "SKIP"],
   ["QRIS BCA pakai kartu kredit", BCA, E.bcaQrisKartuKredit,
     { title: "MANZONE METROPOLITANMAL", amount: 399900, source: "Credit Card - BCA", dana_dipakai: "Spend CC" }],
+  // BCA itu rekening tabungan/gaji, bukan jatah bulanan -- jatahnya ada di
+  // blu, Mandiri, BNI, dan Superbank. Tes ini dulu mengunci "Spend Bulanan",
+  // dan default itulah yang membuat lima belanja BCA bulan Desember ikut
+  // memotong jatah bulanan yang bukan sumbernya.
   ["QRIS BCA pakai rekening tetap debit", BCA, E.bcaQrisDebit,
-    { title: "WARUNG SEBELAH", amount: 25000, source: "BCA", dana_dipakai: "Spend Bulanan" }],
+    { title: "WARUNG SEBELAH", amount: 25000, source: "BCA", dana_dipakai: "Ambil dari tabungan" }],
   ["bayar tagihan CC template Inggris", BCA, E.bayarTagihanInggris,
     { title: "Bayar CC BCA", amount: 2813029, category: "Account Transfer", source: "BCA" }],
   ["bayar tagihan CC template Indonesia", BCA, E.bayarTagihanIndonesia,

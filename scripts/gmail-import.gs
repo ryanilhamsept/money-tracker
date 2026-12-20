@@ -30,7 +30,18 @@ const BANK_CONFIG = [
 
   { match: 'bnicreditcard@bni.co.id', source: 'Credit Card - BNI', dana: 'Spend CC' },
   { match: 'receipts@blubybcadigital.id', source: 'Blu', dana: 'Spend Bulanan' },
-  { match: 'bca@bca.co.id', source: 'BCA', dana: 'Spend Bulanan', card: 'Credit Card - BCA' },
+  // BCA default 'Ambil dari tabungan', BUKAN 'Spend Bulanan'. Rekening ini
+  // isinya tabungan dan gaji, bukan jatah belanja bulanan -- jatah bulanan
+  // ada di blu, Mandiri, BNI, dan Superbank.
+  //
+  // Email BCA tidak pernah bisa membedakan tabungan dari gaji: isinya cuma
+  // merchant, nominal, dan tanggal. Itu keputusan manusia, bukan fakta yang
+  // dikirim bank. Jadi yang dipilih default yang paling sering benar, dan
+  // baris yang ternyata dari gaji diubah manual jadi 'Gajian'.
+  //
+  // Sebelumnya 'Spend Bulanan', dan lima belanja BCA bulan Desember ikut
+  // memotong jatah bulanan yang bukan sumbernya.
+  { match: 'bca@bca.co.id', source: 'BCA', dana: 'Ambil dari tabungan', card: 'Credit Card - BCA' },
   { match: 'no-reply@grab.com', source: 'Superbank', dana: 'Spend Bulanan', defaultTitle: 'Grab', isGrab: true },
 ];
 

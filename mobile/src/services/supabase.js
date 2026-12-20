@@ -1,8 +1,36 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AppState } from "react-native";
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+// fetch di React Native nggak punya batas waktu. Habis app lama di background,
+// koneksi lama sering udah mati tapi socket-nya belum ketahuan putus, jadi
+// request nunggu selamanya dan tombol Simpan muter terus sampai app ditutup.
+// Dengan batas ini request yang nyangkut gagal jadi error biasa yang bisa
+// diulang.
+const REQUEST_TIMEOUT_MS = 20000;
+
+const fetchWithTimeout = (input, init = {}) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  // Kalau pemanggil bawa signal sendiri, batalnya tetap diteruskan.
+  if (init.signal) {
+    if (init.signal.aborted) controller.abort();
+    else init.signal.addEventListener("abort", () => controller.abort());
+  }
+
+  return fetch(input, { ...init, signal: controller.signal })
+    .catch((err) => {
+      if (err?.name === "AbortError") {
+        throw new Error("Koneksi lambat atau terputus, coba lagi.");
+      }
+      throw err;
+    })
+    .finally(() => clearTimeout(timer));
+};
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
@@ -11,6 +39,19 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     detectSessionInUrl: false,
   },
+  global: { fetch: fetchWithTimeout },
+});
+
+// Timer refresh token ikut beku waktu app di background. Tanpa ini, pas app
+// dibuka lagi token bisa udah kedaluwarsa dan request pertama ketahan nunggu
+// refresh. Ini pola resmi Supabase untuk React Native: refresh otomatis cuma
+// jalan selama app di depan, dan langsung dicek ulang begitu app aktif lagi.
+AppState.addEventListener("change", (state) => {
+  if (state === "active") {
+    supabase.auth.startAutoRefresh();
+  } else {
+    supabase.auth.stopAutoRefresh();
+  }
 });
 
 // Tabel "goals" ini udah ada sebelumnya (dipakai app lain juga), jadi kita

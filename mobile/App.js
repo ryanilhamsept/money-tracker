@@ -72,7 +72,6 @@ import PlanScreen from "./src/components/PlanScreen";
 import MonthlyReportScreen from "./src/components/MonthlyReportScreen";
 import YearlyReportScreen from "./src/components/YearlyReportScreen";
 import { isExpense, spendBulananTerpakai, totalSpentSinceStart } from "./src/utils/report";
-import { buildBalanceCorrection } from "./src/utils/balanceReconcile";
 import { withUsedValues } from "./src/utils/optionList";
 import JournalScreen from "./src/components/JournalScreen";
 import CreditCalculator from "./src/components/CreditCalculator";
@@ -479,29 +478,6 @@ export default function App() {
   const closeForm = () => {
     setFormVisible(false);
     setEditingTransaction(null);
-  };
-
-  // Cocokkan saldo. Saldo di app itu angka tersimpan, bukan hasil hitung ulang,
-  // jadi tiap kejadian yang tidak pernah masuk app bikin dia melenceng dari bank
-  // selamanya. Sebagian memang tidak akan pernah terbaca importir: blu tidak
-  // mengirim email untuk cashback dan nota koreksi sama sekali. Selisihnya
-  // dicatat jadi satu baris transaksi biasa, bukan menimpa angka saldo, supaya
-  // kelihatan di jurnal dan bisa dihapus kalau ketahuan asalnya.
-  const handleReconcileAccount = async (account, saldoAsli) => {
-    const koreksi = buildBalanceCorrection({
-      account,
-      saldoAsli,
-      date: new Date().toISOString().split("T")[0],
-      time: new Date().toTimeString().slice(0, 5),
-    });
-    if (!koreksi) return false;
-
-    const { selisih, ...baris } = koreksi;
-    const payload = { ...baris, id: generateId() };
-    await addTransaction(payload);
-    await applyBalanceDeltas(null, payload);
-    await loadDashboard();
-    return true;
   };
 
   const handleFormSubmit = async (
@@ -1316,7 +1292,6 @@ export default function App() {
           onMarkPaid={handleMarkTransactionPaid}
           onUpdateTransaction={updateTransaction}
           onUpdateInstallment={updateInstallment}
-          onReconcile={handleReconcileAccount}
         />
       ) : null}
 

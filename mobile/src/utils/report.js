@@ -47,7 +47,8 @@ export const isCcBillPayment = (t) => {
 export const isAccountMove = (t) =>
   String((t && t.title) || "").trim().toLowerCase().startsWith("pindah dari");
 
-// Baris koreksi dari tombol "Cocokkan saldo": selisih antara saldo di app
+// Baris koreksi saldo yang pernah dibuat tombol "Cocokkan" (tombolnya sudah
+// dihapus). Baris lamanya masih ada di database, jadi tetap dikecualikan:
 // dan saldo asli di aplikasi bank. Isinya transaksi yang memang terjadi tapi
 // tidak pernah terbaca -- cashback, nota kredit, gesek EDC. Bank tidak
 // mengirim email untuk sebagian hal itu, jadi importir tidak akan pernah
@@ -71,11 +72,6 @@ export const isExpense = (t) =>
 /** Pemasukan yang benar-benar uang baru -- bukan pindah antar rekening. */
 export const isIncome = (t) =>
   !!t && t.type === "income" && !isAccountMove(t) && !isBalanceCorrection(t);
-
-// Judul baris koreksi. Tanggalnya ikut supaya dua koreksi di rekening yang
-// sama tidak bertabrakan dengan indeks unik di database.
-export const balanceCorrectionTitle = (accountName, dateStr) =>
-  `Koreksi saldo ${String(accountName || "").trim()} ${String(dateStr || "").slice(0, 10)}`.trim();
 
 
 export const yearOf = (date) => String(date || "").slice(0, 4);

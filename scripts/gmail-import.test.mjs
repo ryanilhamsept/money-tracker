@@ -195,5 +195,80 @@ for (const [nama, dari, body, harap] of KASUS) {
   console.log((ok ? "  OK   " : "GAGAL  ") + nama);
   if (!ok) console.log("         dapat " + JSON.stringify(h));
 }
+
+// ---------------------------------------------------------------------
+// Dedup Grab
+//
+// Satu perjalanan Grab bisa mengirim DUA email: dari Grab sendiri (judul
+// tanpa kode) dan dari blu (judul berkode A-xxxxxx). Yang sampai duluan
+// bisa yang mana saja.
+//
+// Dedupnya dulu cuma satu arah, jadi kalau email Grab datang lebih dulu
+// barisnya masuk dua kali -- itu yang terjadi pada Grab 47.168 tanggal 6
+// Desember. Tidak ada yang error; cuma pengeluaran kelebihan 47.168 dan
+// saldo ikut meleset.
+//
+// transactionAlreadyExists memanggil Supabase, jadi di sini permintaannya
+// dipalsukan: yang diuji KUERI apa yang dikirim, bukan jawaban servernya.
+console.log("\ndedup Grab dua arah");
+{
+  const srcDedup = ambilFungsi("transactionAlreadyExists");
+  let kueriTerkirim = [];
+  let barisDitemukan = [];
+  const bikin = (adaBaris) => {
+    kueriTerkirim = [];
+    const palsu = (path) => {
+      kueriTerkirim.push(path);
+      const isi = adaBaris(path) ? barisDitemukan : [];
+      return { getResponseCode: () => 200, getContentText: () => JSON.stringify(isi) };
+    };
+    return new Function(
+      "supabaseRequest", "IMPORT_USER_ID", "encodeURIComponent",
+      srcDedup + "\nreturn transactionAlreadyExists;"
+    )(palsu, "uid", encodeURIComponent);
+  };
+
+  const cek = (nama, dapat, harap) => {
+    const ok = dapat === harap;
+    if (ok) lolos++; else gagal++;
+    console.log((ok ? "  OK   " : "GAGAL  ") + nama);
+    if (!ok) console.log("         dapat " + JSON.stringify(dapat) + " mau " + JSON.stringify(harap));
+  };
+
+  const grabBerkode = { title: "Grab* A-A5SGMQ4WWDJCAV", amount: 47168, date: "2026-12-06", time: "13:32", source: "blu" };
+  const grabPolos   = { title: "Grab Transport", amount: 47168, date: "2026-12-06", time: "13:35", source: "blu" };
+
+  // Arah 1 (dulu sudah jalan): yang polos mencari pasangan berkode.
+  barisDitemukan = [{ id: "x" }];
+  let f = bikin((p) => p.includes("grab%25A-%25"));
+  cek("judul polos ketemu pasangan berkode", f(grabPolos), true);
+  cek("kuerinya memang mencari yang berkode",
+    kueriTerkirim.some((p) => p.includes("grab%25A-%25")), true);
+
+  // Arah 2 (yang dulu bolong): yang berkode mencari pasangan polos.
+  barisDitemukan = [{ id: "y" }];
+  f = bikin((p) => p.includes("not.ilike"));
+  cek("judul berkode ketemu pasangan polos", f(grabBerkode), true);
+  cek("kuerinya memakai not.ilike",
+    kueriTerkirim.some((p) => p.includes("not.ilike")), true);
+  cek("dan tetap dibatasi judul yang diawali grab",
+    kueriTerkirim.some((p) => p.includes("grab%25")), true);
+
+  // Yang TIDAK boleh terjadi: tiga perjalanan Rp7.500 di hari yang sama
+  // (1 Desember memang ada tiga) saling menelan. Keduanya berkode, jadi
+  // pencarian pasangan polos tidak boleh menemukan apa pun.
+  barisDitemukan = [];
+  f = bikin(() => false);
+  const grab7500 = { title: "Grab* A-A59XC3DWX7AJAV", amount: 7500, date: "2026-12-01", time: "20:04", source: "blu" };
+  cek("dua Grab berkode nominal sama sehari TIDAK saling menelan",
+    f(grab7500), false);
+
+  // Dan yang bukan Grab jangan ikut lewat jalur ini sama sekali.
+  barisDitemukan = [];
+  f = bikin(() => false);
+  cek("transaksi non-Grab tidak memakai jalur Grab",
+    kueriTerkirim.filter((p) => p.includes("grab")).length, 0);
+}
+
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

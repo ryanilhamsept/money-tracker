@@ -621,16 +621,35 @@ function supabaseRequest(path, method, payload) {
 
 function transactionAlreadyExists(tx) {
 
+  // Satu perjalanan Grab bisa menghasilkan DUA email: dari Grab sendiri
+  // (judulnya tanpa kode) dan dari blu (judulnya pakai kode A-xxxxxx).
+  // Yang sampai duluan bisa yang mana saja, tergantung mana yang lebih
+  // cepat masuk Gmail -- jadi pencocokannya HARUS dua arah.
+  //
+  // Sebelumnya cuma satu arah: yang tanpa kode mencari pasangan yang
+  // berkode. Kalau urutannya terbalik, yang berkode tidak mencari apa pun
+  // dan barisnya masuk dua kali. Itu yang terjadi pada Grab 47.168 tanggal
+  // 6 Desember.
+  //
+  // Pencocokannya sengaja TIDAK sekadar 'grab% + nominal + tanggal':
+  // tiga perjalanan Rp7.500 di hari yang sama itu biasa (1 Desember ada
+  // tiga), dan aturan selebar itu akan menelan dua di antaranya. Yang
+  // dicari selalu PASANGAN dengan bentuk judul yang berlawanan.
   const GRAB_CODE = /\bA-[A-Z0-9]{6,}/i;
-  if (/^grab\b/i.test(tx.title) && !GRAB_CODE.test(tx.title)) {
+  if (/^grab\b/i.test(tx.title)) {
+    const punyaKode = GRAB_CODE.test(tx.title);
     const grabParams = [
       'user_id=eq.' + encodeURIComponent(IMPORT_USER_ID),
-      'title=ilike.' + encodeURIComponent('grab%A-%'),
+      // Tanpa kode -> cari yang berkode. Berkode -> cari yang tanpa kode.
+      punyaKode
+        ? 'title=not.ilike.' + encodeURIComponent('%A-%')
+        : 'title=ilike.' + encodeURIComponent('grab%A-%'),
+      punyaKode ? 'title=ilike.' + encodeURIComponent('grab%') : null,
       'amount=eq.' + encodeURIComponent(tx.amount),
       'date=eq.' + encodeURIComponent(tx.date),
       'select=id',
       'limit=1',
-    ].join('&');
+    ].filter(function (x) { return x; }).join('&');
     const grabResponse = supabaseRequest('/rest/v1/transactions?' + grabParams, 'get');
     if (grabResponse.getResponseCode() >= 200 && grabResponse.getResponseCode() < 300) {
       const grabRows = JSON.parse(grabResponse.getContentText());

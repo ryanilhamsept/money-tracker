@@ -11,7 +11,7 @@ const tokenize = (value) =>
     .split(/\s+/)
     .filter((token) => token && !GENERIC_SOURCE_WORDS.has(token));
 
-const findAccountForSource = (accounts, source) => {
+export const findAccountForSource = (accounts, source) => {
   const normalizedSource = normalizeName(source);
   if (!normalizedSource) return null;
 

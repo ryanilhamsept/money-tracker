@@ -72,6 +72,7 @@ import PlanScreen from "./src/components/PlanScreen";
 import MonthlyReportScreen from "./src/components/MonthlyReportScreen";
 import YearlyReportScreen from "./src/components/YearlyReportScreen";
 import { isExpense, spendBulananTerpakai, totalSpentSinceStart } from "./src/utils/report";
+import { jatahPerAkun } from "./src/utils/budgetPerAccount";
 import { withUsedValues } from "./src/utils/optionList";
 import JournalScreen from "./src/components/JournalScreen";
 import CreditCalculator from "./src/components/CreditCalculator";
@@ -479,6 +480,14 @@ export default function App() {
     setFormVisible(false);
     setEditingTransaction(null);
   };
+
+  // Rincian jatah per akun. Cermin dari Tracker.jsx (web): satu angka
+  // "Sisa Budget" tidak memberi tahu rekening MANA yang mau jebol begitu
+  // jatahnya dibagi ke beberapa rekening.
+  const jatah = useMemo(
+    () => jatahPerAkun(accounts, transactions, currentMonth(), today()),
+    [accounts, transactions]
+  );
 
   const handleFormSubmit = async (
     form,
@@ -1105,6 +1114,59 @@ export default function App() {
               </View>
             </View>
           </View>
+
+          {jatah.adaJatah && (
+            <View style={styles.jatahCard}>
+              <Text style={styles.jatahHeader}>JATAH PER AKUN</Text>
+              {jatah.rincian.map((r) => (
+                <View key={r.account.id} style={styles.jatahRow}>
+                  <View style={styles.jatahTop}>
+                    <Text style={styles.jatahNama} numberOfLines={1}>
+                      {r.account.name}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.jatahSisa,
+                        r.lewat && styles.jatahSisaLewat,
+                        !r.lewat && r.mepet && styles.jatahSisaMepet,
+                      ]}
+                    >
+                      {formatCurrency(r.sisa)}
+                    </Text>
+                  </View>
+
+                  {/* Bar cuma digambar kalau ada jatahnya. Akun tanpa jatah
+                      persennya tidak terdefinisi -- bar apa pun di situ bohong. */}
+                  {r.persen !== null ? (
+                    <View style={styles.jatahBarBg}>
+                      <View
+                        style={[
+                          styles.jatahBar,
+                          { width: `${r.persen}%` },
+                          r.lewat && styles.jatahBarLewat,
+                          !r.lewat && r.mepet && styles.jatahBarMepet,
+                        ]}
+                      />
+                    </View>
+                  ) : null}
+
+                  <Text style={styles.jatahNote}>
+                    {r.tanpaJatah
+                      ? `Kepakai ${formatCurrency(r.kepakai)} — akun ini tidak dianggarkan`
+                      : `${formatCurrency(r.kepakai)} dari ${formatCurrency(r.jatah)}${r.lewat ? " — lewat jatah" : r.mepet ? " — mau habis" : ""}`}
+                  </Text>
+                </View>
+              ))}
+
+              {jatah.tanpaAkun > 0 && (
+                <Text style={styles.jatahTanpaAkun}>
+                  {formatCurrency(jatah.tanpaAkun)} dari {jatah.barisTanpaAkun} transaksi
+                  sumbernya tidak cocok akun mana pun — ikut terhitung di total, tapi tidak
+                  masuk rincian di atas.
+                </Text>
+              )}
+            </View>
+          )}
 
           {/* Dulu tombol bulat melayang di atas tab bar. Posisi itu menutupi
               baris transaksi paling bawah, dan sesudah tab bertambah jadi lima
@@ -1910,6 +1972,32 @@ const styles = StyleSheet.create({
   },
   moneyRow: {
     gap: 10,
+  },
+  jatahCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.surfaceBorder,
+    borderWidth: 1,
+    ...shadow.card,
+    borderRadius: 24,
+    padding: 14,
+    marginTop: 12,
+    gap: 10,
+  },
+  jatahHeader: { color: "#7aa0b8", fontSize: 10, fontWeight: "900", letterSpacing: 1 },
+  jatahRow: { gap: 4 },
+  jatahTop: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 10 },
+  jatahNama: { flex: 1, color: "#e8f3fb", fontSize: 13, fontWeight: "800" },
+  jatahSisa: { color: "#e8f3fb", fontSize: 13, fontWeight: "900" },
+  jatahSisaLewat: { color: "#fb7185" },
+  jatahSisaMepet: { color: "#fbbf24" },
+  jatahBarBg: { height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden" },
+  jatahBar: { height: "100%", borderRadius: 3, backgroundColor: "#0ea5e9" },
+  jatahBarLewat: { backgroundColor: "#fb7185" },
+  jatahBarMepet: { backgroundColor: "#fbbf24" },
+  jatahNote: { color: "#9cbed4", fontSize: 11, fontWeight: "700" },
+  jatahTanpaAkun: {
+    color: "#fbbf24", fontSize: 11, fontWeight: "800", lineHeight: 16,
+    backgroundColor: "rgba(251,191,36,0.1)", borderRadius: 12, padding: 10,
   },
   moneyCard: {
     alignItems: "center",

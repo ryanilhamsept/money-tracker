@@ -66,6 +66,7 @@ export default function Accounts({
     const [filterType, setFilterType] = useState("all");
     const [showAddModal, setShowAddModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [editBudgetVal, setEditBudgetVal] = useState("");
     const [editBalanceVal, setEditBalanceVal] = useState("");
     const [editCardVal, setEditCardVal] = useState({ startingBalance: "", totalLimit: "", dueDate: "" });
     const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -293,6 +294,12 @@ export default function Accounts({
             });
         } else {
             setEditBalanceVal(formatThousands(String(acc.balance), { allowNegative: true }));
+            // Nol ditampilkan sebagai kolom KOSONG, bukan "0". Kolom berisi
+            // nol mengundang orang menambahkan digit di belakangnya; kolom
+            // kosong jelas belum diisi.
+            setEditBudgetVal(
+                Number(acc.monthlyBudget) > 0 ? formatThousands(String(acc.monthlyBudget)) : ""
+            );
         }
     };
 
@@ -307,6 +314,14 @@ export default function Accounts({
                 setEditingId(null);
             }
             return;
+        }
+
+        // Jatah disimpan duluan dan hanya kalau memang berubah: saldo lewat
+        // endpoint-nya sendiri, jadi menembakkan keduanya tiap kali cuma
+        // menambah satu permintaan yang tidak mengubah apa pun.
+        const jatahBaru = parseAmount(editBudgetVal) || 0;
+        if (jatahBaru !== (Number(acc.monthlyBudget) || 0)) {
+            await updateAccountFields(acc.id, { monthlyBudget: jatahBaru });
         }
 
         const parsedVal = parseAmount(editBalanceVal);
@@ -424,6 +439,11 @@ export default function Accounts({
                             </p>
                             <p className="text-xs font-semibold text-slate-500">
                                 {account.type} • IDR
+                                {Number(account.monthlyBudget) > 0 && (
+                                    <span className="ml-2 rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-600">
+                                        jatah {formatCurrency(account.monthlyBudget)}
+                                    </span>
+                                )}
                             </p>
                         </div>
                     </div>
@@ -457,6 +477,16 @@ export default function Accounts({
                                         }
                                         className="w-28 outline-none"
                                         autoFocus
+                                    />
+                                </div>
+                                <div className="flex items-center overflow-hidden rounded-xl border border-sky-200 bg-sky-50/60 px-3 py-1.5 text-sm font-bold">
+                                    <span className="mr-1 text-[10px] font-bold uppercase text-sky-600">jatah</span>
+                                    <input
+                                        value={editBudgetVal}
+                                        onChange={(e) => setEditBudgetVal(formatThousands(e.target.value))}
+                                        placeholder="0"
+                                        inputMode="numeric"
+                                        className="w-24 bg-transparent outline-none"
                                     />
                                 </div>
                                 <button

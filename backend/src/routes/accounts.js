@@ -10,7 +10,7 @@ module.exports = function accountRoutes(pool) {
     router.get("/", asyncHandler("GET /accounts", async (req, res) => {
         const { rows } = await pool.query(
             `SELECT id, name, type, starting_balance, issuer, product_name,
-                    shares_limit, total_limit, due_date, color
+                    shares_limit, total_limit, due_date, color, monthly_budget
              FROM accounts WHERE user_id = $1 ORDER BY name ASC`,
             [req.userId]
         );
@@ -21,10 +21,10 @@ module.exports = function accountRoutes(pool) {
     router.post("/", asyncHandler("POST /accounts", async (req, res) => {
         const a = req.body;
         const { rows } = await pool.query(
-            `INSERT INTO accounts (id, name, type, starting_balance, issuer, product_name, shares_limit, total_limit, due_date, color, user_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            `INSERT INTO accounts (id, name, type, starting_balance, issuer, product_name, shares_limit, total_limit, due_date, color, monthly_budget, user_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
              RETURNING *`,
-            [a.id, a.name, a.type, Number(a.startingBalance), a.issuer || null, a.productName || null, Boolean(a.sharesLimit), a.totalLimit ?? null, a.dueDate ?? null, a.color || null, req.userId]
+            [a.id, a.name, a.type, Number(a.startingBalance), a.issuer || null, a.productName || null, Boolean(a.sharesLimit), a.totalLimit ?? null, a.dueDate ?? null, a.color || null, Number(a.monthlyBudget) || 0, req.userId]
         );
 
         mirrorToGoogleSheet({
@@ -52,6 +52,7 @@ module.exports = function accountRoutes(pool) {
             productName: "product_name",
             sharesLimit: "shares_limit",
             color: "color",
+            monthlyBudget: "monthly_budget",
         };
 
         const { setClauses, values: fieldValues, nextParamIndex } = buildSetClause(fieldMap, fields);
@@ -200,5 +201,9 @@ function mapFromDB(row) {
         totalLimit: row.total_limit != null ? Number(row.total_limit) : null,
         dueDate: row.due_date != null ? Number(row.due_date) : null,
         color: row.color || "",
+        // Jatah belanja bulanan akun ini. 0 = tidak dianggarkan, bukan
+        // "belum diisi": akun tanpa jatah yang ternyata dipakai belanja
+        // tetap muncul di rincian, justru supaya kelihatan.
+        monthlyBudget: Number(row.monthly_budget) || 0,
     };
 }

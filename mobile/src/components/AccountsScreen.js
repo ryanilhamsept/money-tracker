@@ -168,6 +168,7 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editBalanceVal, setEditBalanceVal] = useState("");
+  const [editBudgetVal, setEditBudgetVal] = useState("");
   const [editCardVal, setEditCardVal] = useState({ startingBalance: "", totalLimit: "", dueDate: "" });
   const [newAccount, setNewAccount] = useState(emptyNewAccount);
   const [isSaving, setIsSaving] = useState(false);
@@ -313,6 +314,11 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
       });
     } else {
       setEditBalanceVal(formatThousands(account.startingBalance, { allowNegative: true }));
+      // Nol ditampilkan sebagai kolom KOSONG, bukan "0": kolom berisi nol
+      // mengundang orang menambah digit di belakangnya.
+      setEditBudgetVal(
+        Number(account.monthlyBudget) > 0 ? formatThousands(account.monthlyBudget) : ""
+      );
     }
   };
 
@@ -326,6 +332,12 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
           dueDate: editCardVal.dueDate ? Number(editCardVal.dueDate) : null,
         });
       } else {
+        // Jatah lewat endpoint fields, saldo lewat endpoint-nya sendiri.
+        // Jatah cuma dikirim kalau memang berubah.
+        const jatahBaru = parseAmount(editBudgetVal) || 0;
+        if (jatahBaru !== (Number(account.monthlyBudget) || 0)) {
+          await onUpdateFields(account.id, { monthlyBudget: jatahBaru });
+        }
         await onUpdateBalance(account.id, parseAmount(editBalanceVal));
       }
       setEditingId(null);
@@ -469,6 +481,9 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
             </Text>
             <Text style={styles.accountType} numberOfLines={1}>
               {account.type} · IDR
+              {Number(account.monthlyBudget) > 0
+                ? `  ·  jatah ${formatCurrency(account.monthlyBudget)}`
+                : ""}
             </Text>
           </View>
 
@@ -493,6 +508,14 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
                 value={editBalanceVal}
                 onChangeText={(v) => setEditBalanceVal(formatThousands(v, { allowNegative: true }))}
                 autoFocus
+              />
+              <TextInput
+                style={[styles.editInput, styles.editInputJatah]}
+                keyboardType="numeric"
+                value={editBudgetVal}
+                onChangeText={(v) => setEditBudgetVal(formatThousands(v))}
+                placeholder="jatah"
+                placeholderTextColor="#7aa0b8"
               />
               <Pressable
                 style={styles.iconButtonDark}
@@ -1377,6 +1400,7 @@ const styles = StyleSheet.create({
   accountRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   accountInfo: { flex: 1, minWidth: 0 },
   accountName: { color: "#e8f3fb", fontSize: 15, fontWeight: "900" },
+  editInputJatah: { borderColor: "#0ea5e9", backgroundColor: "rgba(14,165,233,0.1)" },
   accountType: { color: "#9cbed4", fontSize: 12, fontWeight: "700", marginTop: 2 },
   balanceRow: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", flexShrink: 0, gap: 10 },
   accountBalance: { color: "#e8f3fb", fontSize: 15, fontWeight: "900" },

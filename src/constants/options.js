@@ -26,6 +26,10 @@ export const incomeCategories = import.meta.env.VITE_INCOME_CATEGORIES
         "Hasil Jual",
         "Transfer Masuk",
         "Refund",
+        // Cashback bank datang tiap bulan dan BUKAN refund: refund itu uang
+        // sendiri yang balik, cashback itu uang baru. Dipisah supaya laporan
+        // bulanan tidak mencampur keduanya.
+        "Cashback",
         "Lainnya",
     ];
 

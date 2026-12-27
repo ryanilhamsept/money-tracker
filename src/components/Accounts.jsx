@@ -915,26 +915,33 @@ export default function Accounts({
                                                     </svg>
                                                 </div>
                                             </button>
-                                            {updateTransaction && (
-                                                <button
-                                                    onClick={() =>
-                                                        setRenamingGroup({ key: title, value: title })
-                                                    }
-                                                    title="Ubah nama cicilan"
-                                                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition"
-                                                >
-                                                    <Pencil className="h-3.5 w-3.5" />
-                                                </button>
-                                            )}
-                                            {installment && (
-                                                <button
-                                                    onClick={() => deleteInstallment?.(installment.id)}
-                                                    title="Hapus Cicilan"
-                                                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface text-slate-400 hover:bg-rose-500/10 hover:text-rose-400 transition"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </button>
-                                            )}
+                                            {/* Lebarnya dipatok, bukan mengikuti isi. Tombol pensil
+                                                cuma muncul kalau bisa diubah namanya dan tombol hapus
+                                                cuma kalau ada rencana cicilannya -- tanpa lebar tetap,
+                                                tiap baris berhenti di titik yang berbeda dan daftarnya
+                                                terlihat bergerigi. */}
+                                            <div className="flex w-[60px] shrink-0 items-center justify-end gap-1">
+                                                {updateTransaction && (
+                                                    <button
+                                                        onClick={() =>
+                                                            setRenamingGroup({ key: title, value: title })
+                                                        }
+                                                        title="Ubah nama cicilan"
+                                                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition"
+                                                    >
+                                                        <Pencil className="h-3.5 w-3.5" />
+                                                    </button>
+                                                )}
+                                                {installment && (
+                                                    <button
+                                                        onClick={() => deleteInstallment?.(installment.id)}
+                                                        title="Hapus Cicilan"
+                                                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface text-slate-400 hover:bg-rose-500/10 hover:text-rose-400 transition"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
 
                                         {renamingGroup?.key === title && (
@@ -1013,32 +1020,37 @@ export default function Accounts({
                             })}
 
                             {/* Ungrouped transactions */}
+                            {/* Bentuknya ditiru PERSIS dari baris cicilan di atas: kotak
+                                centang di kiri, isi di tengah, kolom aksi selebar 60px di
+                                kanan. Dulu baris ini berdiri sendiri tanpa pembungkus, jadi
+                                melar penuh sementara baris cicilan menjorok -- dua jenis
+                                baris di daftar yang sama berhenti di tepi yang berbeda.
+                                Kolom aksinya memang kosong di sini; yang penting tepinya
+                                sejajar. */}
                             {ungrouped.map((t) => (
-                                <div
-                                    key={t.id}
-                                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"
-                                >
-                                    <div className="min-w-0">
-                                        <p className="truncate text-xs font-bold text-slate-700">
-                                            {t.title}
-                                        </p>
-                                        <p className="text-[11px] font-semibold text-slate-500">
-                                            {t.date}
-                                            {t.time ? ` • ${t.time}` : ""}
-                                        </p>
-                                    </div>
-                                    <div className="flex shrink-0 items-center gap-2">
-                                        <p className="text-xs font-bold text-slate-700">
+                                <div key={t.id} className="flex items-center gap-1">
+                                    <input
+                                        type="checkbox"
+                                        title="Tandai sudah dibayar"
+                                        checked={selectedPaidIds.has(t.id)}
+                                        onChange={() => toggleSelectedPaid(t.id)}
+                                        className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 text-sky-400"
+                                    />
+                                    <div className="min-w-0 flex-1 flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
+                                        <div className="min-w-0">
+                                            <p className="truncate text-xs font-bold text-slate-700">
+                                                {t.title}
+                                            </p>
+                                            <p className="text-[11px] font-semibold text-slate-500">
+                                                {t.date}
+                                                {t.time ? ` • ${t.time}` : ""}
+                                            </p>
+                                        </div>
+                                        <p className="shrink-0 text-xs font-bold text-slate-700">
                                             {formatCurrency(t.amount)}
                                         </p>
-                                        <input
-                                            type="checkbox"
-                                            title="Tandai sudah dibayar"
-                                            checked={selectedPaidIds.has(t.id)}
-                                            onChange={() => toggleSelectedPaid(t.id)}
-                                            className="h-4 w-4 rounded border-slate-300 text-sky-400"
-                                        />
                                     </div>
+                                    <div className="w-[60px] shrink-0" />
                                 </div>
                             ))}
                         </div>

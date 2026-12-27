@@ -904,9 +904,14 @@ export default function Tracker({
                                                 />
                                             </div>
 
+                                            {/* Kolomnya flex-col dan inputnya didorong ke bawah
+                                                dengan mt-auto. "Tanggal Jatuh Tempo" lebih panjang
+                                                dari "Sisa Tenor (bulan)", jadi di kolom sesempit ini
+                                                dia bungkus jadi dua baris -- dan dengan space-y biasa
+                                                input di sebelahnya ikut melorot sendirian. */}
                                             <div className="grid grid-cols-2 gap-3">
-                                                <div className="space-y-2">
-                                                    <span className="text-xs font-bold text-slate-600">Sisa Tenor (bulan)</span>
+                                                <div className="flex flex-col">
+                                                    <span className="mb-2 block text-xs font-bold text-slate-600">Sisa Tenor (bulan)</span>
                                                     <input
                                                         value={installmentDetails.remainingTerm}
                                                         onChange={(event) => {
@@ -919,11 +924,11 @@ export default function Tracker({
                                                         }}
                                                         inputMode="numeric"
                                                         placeholder="6"
-                                                        className="w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/30"
+                                                        className="mt-auto w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/30"
                                                     />
                                                 </div>
-                                                <div className="space-y-2">
-                                                    <span className="text-xs font-bold text-slate-600">Tanggal Jatuh Tempo</span>
+                                                <div className="flex flex-col">
+                                                    <span className="mb-2 block text-xs font-bold text-slate-600">Tanggal Jatuh Tempo</span>
                                                     <input
                                                         value={installmentDetails.dueDate}
                                                         onChange={(event) =>
@@ -934,7 +939,7 @@ export default function Tracker({
                                                         }
                                                         inputMode="numeric"
                                                         placeholder="10"
-                                                        className="w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/30"
+                                                        className="mt-auto w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/30"
                                                     />
                                                 </div>
                                             </div>
@@ -943,9 +948,12 @@ export default function Tracker({
                                 </div>
                             )}
 
+                            {/* Sama seperti blok tenor di atas: label "Tanggal" membawa
+                                ikon dan "Waktu" tidak, jadi tingginya tidak pernah persis
+                                sama. Input didorong ke bawah supaya keduanya tetap sejajar. */}
                             <div className="grid min-w-0 grid-cols-[1fr_120px] gap-3">
-                                <label className="block min-w-0 space-y-2">
-                                    <span className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+                                <label className="flex min-w-0 flex-col">
+                                    <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-600">
                                         <CalendarDays className="h-4 w-4 text-blue-400" />
                                         Tanggal
                                     </span>
@@ -960,12 +968,12 @@ export default function Tracker({
                                         }
                                         type="date"
                                         style={{ WebkitAppearance: "none" }}
-                                        className="w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200 bg-surface px-4 py-3 text-base outline-none focus:ring-2 focus:ring-sky-500/30"
+                                        className="mt-auto w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200 bg-surface px-4 py-3 text-base outline-none focus:ring-2 focus:ring-sky-500/30"
                                     />
                                 </label>
 
-                                <label className="block min-w-0 space-y-2">
-                                    <span className="text-sm font-semibold text-slate-600">
+                                <label className="flex min-w-0 flex-col">
+                                    <span className="mb-2 text-sm font-semibold text-slate-600">
                                         Waktu
                                     </span>
 
@@ -979,7 +987,7 @@ export default function Tracker({
                                         }
                                         type="time"
                                         style={{ WebkitAppearance: "none" }}
-                                        className="w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200 bg-surface px-3 py-3 text-base outline-none focus:ring-2 focus:ring-sky-500/30"
+                                        className="mt-auto w-full min-w-0 max-w-full appearance-none rounded-2xl border border-slate-200 bg-surface px-3 py-3 text-base outline-none focus:ring-2 focus:ring-sky-500/30"
                                     />
                                 </label>
                             </div>

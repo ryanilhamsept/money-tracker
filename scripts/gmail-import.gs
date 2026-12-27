@@ -30,25 +30,7 @@ const BANK_CONFIG = [
 
   { match: 'bnicreditcard@bni.co.id', source: 'Credit Card - BNI', dana: 'Spend CC' },
   { match: 'receipts@blubybcadigital.id', source: 'Blu', dana: 'Spend Bulanan' },
-  // BCA default 'Ambil dari tabungan', BUKAN 'Spend Bulanan'. Rekening ini
-  // isinya tabungan dan gaji, bukan jatah belanja bulanan -- jatah bulanan
-  // ada di blu, Mandiri, BNI, dan Superbank.
-  //
-  // Email BCA tidak pernah bisa membedakan tabungan dari gaji: isinya cuma
-  // merchant, nominal, dan tanggal. Itu keputusan manusia, bukan fakta yang
-  // dikirim bank. Jadi yang dipilih default yang paling sering benar, dan
-  // baris yang ternyata dari gaji diubah manual jadi 'Gajian'.
-  //
-  // Sebelumnya 'Spend Bulanan', dan lima belanja BCA bulan Desember ikut
-  // memotong jatah bulanan yang bukan sumbernya.
   { match: 'bca@bca.co.id', source: 'BCA', dana: 'Ambil dari tabungan', card: 'Credit Card - BCA' },
-  // Kartu Debit/Paspor BCA, terutama transaksi luar negeri. Pengirimnya
-  // BUKAN bca@bca.co.id, dan selama belum terdaftar di sini SEMUA gesekan
-  // kartu ini masuk sebagai 'Perlu Dicek' berjudul "Yth." -- judulnya jatuh
-  // ke sapaan pembuka karena tidak ada bank yang cocok.
-  //
-  // Kartu 7095 itu kartu debit BCA, jadi dananya tabungan, sama seperti
-  // bca@bca.co.id di atas.
   { match: 'pasporbca@klikbca.com', source: 'BCA', dana: 'Ambil dari tabungan' },
   { match: 'no-reply@grab.com', source: 'Superbank', dana: 'Spend Bulanan', defaultTitle: 'Grab', isGrab: true },
 ];
@@ -326,9 +308,6 @@ function parseTransactionEmail(body, subject, bank, dateHeader) {
     const nominal = extractLabelledAmount(body, 'Nominal Transfer') || extractAmount(body);
     const kapan = extractDateTime(body, dateHeader);
     const dariSendiri = OWNER_NAME.test(pengirim);
-    // Barisnya berbentuk '<nama lengkap> <BANK>'. Nama pemiliknya sering
-    // dipotong blu ('RYAN ILHAM SEPTIYA'), jadi membuang OWNER_NAME saja
-    // menyisakan potongan nama. Yang diambil kata terakhir -- itu banknya.
     const kata = pengirim.replace(/[^A-Za-z ]+/g, ' ').trim().split(/\s+/);
     const asal = kata.length >= 2 && /^bank$/i.test(kata[kata.length - 2])
       ? kata.slice(-2).join(' ')
@@ -354,21 +333,6 @@ function parseTransactionEmail(body, subject, bank, dateHeader) {
     return 'SKIP_MARK_READ';
   }
 
-  // Transaksi yang GAGAL tidak boleh dicatat -- barangnya tidak pernah
-  // dibeli dan uangnya tidak pernah keluar.
-  //
-  // 'Status : Gagal' saja tidak cukup: BCA memakai kalimat sendiri,
-  // "Transaksi contactless dengan Kartu Debit BCA TIDAK BERHASIL". Tanpa
-  // pola itu, gesekan yang ditolak mesin masuk sebagai belanja Rp 0
-  // berkategori 'Perlu Dicek'.
-  //
-  // LETAKNYA WAJIB SESUDAH cek refund di atas. Email pengembalian dana blu
-  // berbunyi "pengembalian dana dari transaksi kamu yang tidak berhasil" --
-  // kalau penjaga ini ditaruh lebih dulu, SEMUA refund ikut terbuang.
-  // myBCA mengirim status yang sama dalam dua bahasa: "Status : Gagal" dan
-  // "Status : Failed". Yang Inggris sempat lolos karena polanya cuma hapal
-  // yang Indonesia -- kesalahan yang sama persis sudah terjadi dua kali di
-  // berkas ini (Poket dan bayar tagihan CC).
   if (/Status\s*\|?\s*:?\s*\|?\s*(?:Gagal|Failed|Unsuccessful)\b/i.test(body) ||
       /tidak berhasil/i.test(body) ||
       /transaksi gagal/i.test(body) ||
@@ -416,9 +380,6 @@ function parseTransactionEmail(body, subject, bank, dateHeader) {
   let title = extractTitle(body, subject, bank);
   if (OWNER_NAME.test(title)) return 'SKIP_MARK_READ';
 
-  // Nominal rupiah tidak ketemu -- mungkin transaksinya mata uang asing.
-  // Dicoba SESUDAH extractAmount, bukan sebelum: kalau emailnya memang
-  // memuat rupiah, itu yang dipakai, dan kurs tidak ikut campur sama sekali.
   let asing = null;
   if (!amount) {
     asing = extractForeignAmount(body);
@@ -426,15 +387,10 @@ function parseTransactionEmail(body, subject, bank, dateHeader) {
       const kurs = kursKeRupiah(asing.kode);
       if (kurs) {
         amount = Math.round(asing.nilai * kurs);
-        // Nominal aslinya ditulis di judul supaya selisih dengan rekening
-        // koran bisa ditelusuri. Kurs pasar selalu beda dari kurs bank.
         title = title + ' (' + asing.kode + ' ' + asing.nilai + ')';
         Logger.log('Konversi ' + asing.kode + ' ' + asing.nilai +
                    ' @ ' + kurs + ' = Rp' + amount);
       } else {
-        // Kursnya gagal diambil. Judulnya tetap menyebut mata uang dan
-        // nominalnya, dan barisnya masuk 'Perlu Dicek' karena amount 0 --
-        // lebih baik kosong yang kelihatan daripada angka karangan.
         title = title + ' (' + asing.kode + ' ' + asing.nilai + ' - kurs gagal)';
       }
     }
@@ -507,24 +463,11 @@ function extractLabelledAmount(body, label) {
   return /\.\d{2}$/.test(raw) ? parseIDR(raw) : parseRupiah(raw);
 }
 
-// Nominal dalam mata uang asing, dikonversi ke rupiah.
-//
-// Tap kartu di luar negeri bikin BCA mengirim "Nilai Transaksi : SGD 16,7".
-// extractAmount() cuma hapal Rp dan IDR, jadi tanpa ini belanja yang
-// benar-benar terjadi masuk sebagai Rp 0 -- angka yang salah dan diam.
-//
-// KURSNYA BUKAN KURS BCA. open.er-api.com memberi kurs pasar, sedangkan
-// bank menambahkan marginnya sendiri, jadi hasilnya selalu meleset sedikit
-// dari yang nanti muncul di rekening koran. Karena itu nominal aslinya
-// ikut ditulis di judul: selisihnya bisa ditelusuri, bukan jadi misteri.
 const KURS_CACHE_JAM = 6;
 
 function kursKeRupiah(kode) {
   if (kode === 'IDR') return 1;
 
-  // Kurs disimpan sebentar supaya tidak menembak API tiap email. Enam jam
-  // cukup: kurs harian, dan selisih setengah hari jauh lebih kecil daripada
-  // margin bank yang memang tidak bisa ditiru.
   const props = PropertiesService.getScriptProperties();
   const kunci = 'kurs_' + kode;
   const tersimpan = props.getProperty(kunci);
@@ -533,7 +476,6 @@ function kursKeRupiah(kode) {
       const c = JSON.parse(tersimpan);
       if (Date.now() - c.waktu < KURS_CACHE_JAM * 3600 * 1000) return c.nilai;
     } catch (e) {
-      // isi cache rusak -- ambil ulang saja
     }
   }
 
@@ -555,13 +497,6 @@ function kursKeRupiah(kode) {
 }
 
 function extractForeignAmount(body) {
-  // Daftar tertutup, bukan /[A-Z]{3}/. Pola terbuka ikut menangkap potongan
-  // seperti "BCA", "QRIS", dan "TID" yang kebetulan tiga huruf kapital,
-  // lalu mengarang nominal dari angka di sebelahnya.
-  //
-  // Ditaruh di dalam fungsi supaya fungsinya berdiri sendiri: tesnya
-  // memotong fungsi satu per satu dari berkas ini, dan konstanta di luar
-  // tidak ikut terbawa.
   var MATA_UANG_ASING = ['SGD', 'USD', 'MYR', 'EUR', 'JPY', 'AUD', 'GBP',
                          'THB', 'HKD', 'KRW', 'CNY', 'SAR', 'AED'];
 
@@ -571,7 +506,6 @@ function extractForeignAmount(body) {
     if (!m) continue;
 
     var mentah = m[1].replace(/[.,]$/, '');
-    // "16,7" itu 16.7 (koma desimal, gaya Indonesia); "1,234.56" itu ribuan.
     var nilai = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(mentah)
       ? parseFloat(mentah.replace(/,/g, ''))
       : parseFloat(mentah.replace(/\./g, '').replace(',', '.'));
@@ -610,10 +544,6 @@ function extractAmount(body) {
 }
 
 function extractDateTime(body, dateHeader) {
-  // [ \t] bukan \s: \s ikut mencakup baris baru, dan itu bikin angka di
-  // ujung satu baris nyambung ke kata di baris berikutnya. Pola palsu itu
-  // MENELAN tanggal aslinya -- '8402\nTanggal 21' kecocokan duluan, lalu
-  // '21 Nov 2026' yang benar sudah terlewati dan tanggalnya jadi kosong.
   const dateRe = /(\d{1,2})[ \t]+([A-Za-z]{3,9})[ \t]+(\d{2,4})/g;
   let dm;
   let date = null;
@@ -757,26 +687,11 @@ function supabaseRequest(path, method, payload) {
 
 function transactionAlreadyExists(tx) {
 
-  // Satu perjalanan Grab bisa menghasilkan DUA email: dari Grab sendiri
-  // (judulnya tanpa kode) dan dari blu (judulnya pakai kode A-xxxxxx).
-  // Yang sampai duluan bisa yang mana saja, tergantung mana yang lebih
-  // cepat masuk Gmail -- jadi pencocokannya HARUS dua arah.
-  //
-  // Sebelumnya cuma satu arah: yang tanpa kode mencari pasangan yang
-  // berkode. Kalau urutannya terbalik, yang berkode tidak mencari apa pun
-  // dan barisnya masuk dua kali. Itu yang terjadi pada Grab 47.168 tanggal
-  // 6 Desember.
-  //
-  // Pencocokannya sengaja TIDAK sekadar 'grab% + nominal + tanggal':
-  // tiga perjalanan Rp7.500 di hari yang sama itu biasa (1 Desember ada
-  // tiga), dan aturan selebar itu akan menelan dua di antaranya. Yang
-  // dicari selalu PASANGAN dengan bentuk judul yang berlawanan.
   const GRAB_CODE = /\bA-[A-Z0-9]{6,}/i;
   if (/^grab\b/i.test(tx.title)) {
     const punyaKode = GRAB_CODE.test(tx.title);
     const grabParams = [
       'user_id=eq.' + encodeURIComponent(IMPORT_USER_ID),
-      // Tanpa kode -> cari yang berkode. Berkode -> cari yang tanpa kode.
       punyaKode
         ? 'title=not.ilike.' + encodeURIComponent('%A-%')
         : 'title=ilike.' + encodeURIComponent('grab%A-%'),

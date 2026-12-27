@@ -357,7 +357,11 @@ function parseTransactionEmail(body, subject, bank, dateHeader) {
   // LETAKNYA WAJIB SESUDAH cek refund di atas. Email pengembalian dana blu
   // berbunyi "pengembalian dana dari transaksi kamu yang tidak berhasil" --
   // kalau penjaga ini ditaruh lebih dulu, SEMUA refund ikut terbuang.
-  if (/Status\s*\|?\s*:?\s*\|?\s*Gagal\b/i.test(body) ||
+  // myBCA mengirim status yang sama dalam dua bahasa: "Status : Gagal" dan
+  // "Status : Failed". Yang Inggris sempat lolos karena polanya cuma hapal
+  // yang Indonesia -- kesalahan yang sama persis sudah terjadi dua kali di
+  // berkas ini (Poket dan bayar tagihan CC).
+  if (/Status\s*\|?\s*:?\s*\|?\s*(?:Gagal|Failed|Unsuccessful)\b/i.test(body) ||
       /tidak berhasil/i.test(body) ||
       /transaksi gagal/i.test(body) ||
       /\b(?:unsuccessful|declined)\b/i.test(body)) {
@@ -398,11 +402,35 @@ function parseTransactionEmail(body, subject, bank, dateHeader) {
     return 'SKIP_MARK_READ';
   }
 
-  const amount = extractAmount(body);
+  let amount = extractAmount(body);
   const dateTime = extractDateTime(body, dateHeader);
 
-  const title = extractTitle(body, subject, bank);
+  let title = extractTitle(body, subject, bank);
   if (OWNER_NAME.test(title)) return 'SKIP_MARK_READ';
+
+  // Nominal rupiah tidak ketemu -- mungkin transaksinya mata uang asing.
+  // Dicoba SESUDAH extractAmount, bukan sebelum: kalau emailnya memang
+  // memuat rupiah, itu yang dipakai, dan kurs tidak ikut campur sama sekali.
+  let asing = null;
+  if (!amount) {
+    asing = extractForeignAmount(body);
+    if (asing) {
+      const kurs = kursKeRupiah(asing.kode);
+      if (kurs) {
+        amount = Math.round(asing.nilai * kurs);
+        // Nominal aslinya ditulis di judul supaya selisih dengan rekening
+        // koran bisa ditelusuri. Kurs pasar selalu beda dari kurs bank.
+        title = title + ' (' + asing.kode + ' ' + asing.nilai + ')';
+        Logger.log('Konversi ' + asing.kode + ' ' + asing.nilai +
+                   ' @ ' + kurs + ' = Rp' + amount);
+      } else {
+        // Kursnya gagal diambil. Judulnya tetap menyebut mata uang dan
+        // nominalnya, dan barisnya masuk 'Perlu Dicek' karena amount 0 --
+        // lebih baik kosong yang kelihatan daripada angka karangan.
+        title = title + ' (' + asing.kode + ' ' + asing.nilai + ' - kurs gagal)';
+      }
+    }
+  }
 
   let source = bank.source;
   let dana = bank.dana;
@@ -469,6 +497,81 @@ function extractLabelledAmount(body, label) {
   const raw = m[1];
 
   return /\.\d{2}$/.test(raw) ? parseIDR(raw) : parseRupiah(raw);
+}
+
+// Nominal dalam mata uang asing, dikonversi ke rupiah.
+//
+// Tap kartu di luar negeri bikin BCA mengirim "Nilai Transaksi : SGD 16,7".
+// extractAmount() cuma hapal Rp dan IDR, jadi tanpa ini belanja yang
+// benar-benar terjadi masuk sebagai Rp 0 -- angka yang salah dan diam.
+//
+// KURSNYA BUKAN KURS BCA. open.er-api.com memberi kurs pasar, sedangkan
+// bank menambahkan marginnya sendiri, jadi hasilnya selalu meleset sedikit
+// dari yang nanti muncul di rekening koran. Karena itu nominal aslinya
+// ikut ditulis di judul: selisihnya bisa ditelusuri, bukan jadi misteri.
+const KURS_CACHE_JAM = 6;
+
+function kursKeRupiah(kode) {
+  if (kode === 'IDR') return 1;
+
+  // Kurs disimpan sebentar supaya tidak menembak API tiap email. Enam jam
+  // cukup: kurs harian, dan selisih setengah hari jauh lebih kecil daripada
+  // margin bank yang memang tidak bisa ditiru.
+  const props = PropertiesService.getScriptProperties();
+  const kunci = 'kurs_' + kode;
+  const tersimpan = props.getProperty(kunci);
+  if (tersimpan) {
+    try {
+      const c = JSON.parse(tersimpan);
+      if (Date.now() - c.waktu < KURS_CACHE_JAM * 3600 * 1000) return c.nilai;
+    } catch (e) {
+      // isi cache rusak -- ambil ulang saja
+    }
+  }
+
+  try {
+    const resp = UrlFetchApp.fetch('https://open.er-api.com/v6/latest/' + kode, {
+      muteHttpExceptions: true,
+    });
+    if (resp.getResponseCode() !== 200) return null;
+    const data = JSON.parse(resp.getContentText());
+    if (data.result !== 'success') return null;
+    const nilai = data.rates && data.rates.IDR;
+    if (!nilai || !isFinite(nilai) || nilai <= 0) return null;
+    props.setProperty(kunci, JSON.stringify({ nilai: nilai, waktu: Date.now() }));
+    return nilai;
+  } catch (e) {
+    Logger.log('Gagal ambil kurs ' + kode + ': ' + e);
+    return null;
+  }
+}
+
+function extractForeignAmount(body) {
+  // Daftar tertutup, bukan /[A-Z]{3}/. Pola terbuka ikut menangkap potongan
+  // seperti "BCA", "QRIS", dan "TID" yang kebetulan tiga huruf kapital,
+  // lalu mengarang nominal dari angka di sebelahnya.
+  //
+  // Ditaruh di dalam fungsi supaya fungsinya berdiri sendiri: tesnya
+  // memotong fungsi satu per satu dari berkas ini, dan konstanta di luar
+  // tidak ikut terbawa.
+  var MATA_UANG_ASING = ['SGD', 'USD', 'MYR', 'EUR', 'JPY', 'AUD', 'GBP',
+                         'THB', 'HKD', 'KRW', 'CNY', 'SAR', 'AED'];
+
+  for (var i = 0; i < MATA_UANG_ASING.length; i++) {
+    var kode = MATA_UANG_ASING[i];
+    var m = body.match(new RegExp('\\b' + kode + '\\s*([\\d.,]{1,15})'));
+    if (!m) continue;
+
+    var mentah = m[1].replace(/[.,]$/, '');
+    // "16,7" itu 16.7 (koma desimal, gaya Indonesia); "1,234.56" itu ribuan.
+    var nilai = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(mentah)
+      ? parseFloat(mentah.replace(/,/g, ''))
+      : parseFloat(mentah.replace(/\./g, '').replace(',', '.'));
+    if (!isFinite(nilai) || nilai <= 0) continue;
+
+    return { kode: kode, nilai: nilai };
+  }
+  return null;
 }
 
 function extractAmount(body) {

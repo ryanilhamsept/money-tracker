@@ -41,13 +41,13 @@ const prelude = "const Utilities={formatDate:(d)=>d.toISOString().slice(0,10)};"
   + ["RECIPIENT_LABELS", "BANK_CONFIG", "GRAB_PAYMENT_SOURCES",
      "UNKNOWN_BANK", "INDO_MONTHS"].map(ambilKonstanta).join("");
 const fungsi = ["isTransferToSelf", "parseTransactionEmail", "headerDateFallback",
-  "extractLabelledAmount", "extractAmount", "extractDateTime", "extractTitle",
+  "extractLabelledAmount", "extractAmount", "extractForeignAmount", "extractDateTime", "extractTitle",
   "isAccountTransfer", "remapKnownMerchant", "paidByCreditCard",
   "extractGrabPaymentSource", "parseRupiah", "parseIDR", "parseIndoDate",
   "guessCategory"].map(ambilFungsi).join("\n");
 
 const mod = new Function(
-  prelude + fungsi + "; return { parseTransactionEmail, BANK_CONFIG, UNKNOWN_BANK };"
+  prelude + fungsi + "; return { parseTransactionEmail, extractForeignAmount, BANK_CONFIG, UNKNOWN_BANK };"
 )();
 const bankDari = (from) =>
   mod.BANK_CONFIG.find((b) => from.toLowerCase().indexOf(b.match) !== -1) || mod.UNKNOWN_BANK;
@@ -163,6 +163,16 @@ Garuda x bluDebit Card
 Tgl & Jam Transaksi
 15 Des 2026 13:18:00 WIB`,
 
+  // "Status : Failed" -- myBCA versi Inggris. Polanya dulu cuma hapal
+  // "Gagal", jadi QRIS yang ditolak tetap kecatat sebagai belanja.
+  bcaStatusFailed: `Hi NAMA PEMILIK LENGKAP,
+You have just made a transaction using myBCA. Here are the details of your transaction :
+Status : Failed
+Transaction Date : 25 Dec 2026 13:20:57
+Transaction Type : QRIS
+Merchant : WARUNG SEBELAH
+Amount : Rp 25.000`,
+
   bniKartuKredit: `Yth. Bapak/Ibu NAMA PEMILIK,
 Nama Merchant : QRIS-TITIK DESA KOTA
 Nominal Transaksi : Rp 77.000
@@ -206,6 +216,7 @@ const KASUS = [
     { title: "Bayar CC BCA", amount: 1500000, category: "Account Transfer", source: "BCA" }],
   ["BCA Poket versi Inggris dilewati", BCA, E.poketInggris, "SKIP"],
   ["BCA contactless TIDAK BERHASIL dilewati", BCA, E.bcaContactlessGagal, "SKIP"],
+  ["BCA Status : Failed (Inggris) dilewati", BCA, E.bcaStatusFailed, "SKIP"],
   ["BCA Poket versi Indonesia dilewati", BCA, E.poketIndonesia, "SKIP"],
   ["BCA Poket ditutup dilewati", BCA, E.poketTutup, "SKIP"],
   ["blu: kiriman dari rekening sendiri jadi pindah antar akun", BLU, E.bluMasukSendiri,
@@ -310,6 +321,48 @@ console.log("\ndedup Grab dua arah");
   f = bikin(() => false);
   cek("transaksi non-Grab tidak memakai jalur Grab",
     kueriTerkirim.filter((p) => p.includes("grab")).length, 0);
+}
+
+
+// ---------------------------------------------------------------------
+// Mata uang asing
+//
+// Tap kartu di luar negeri bikin BCA mengirim "Nilai Transaksi : SGD 16,7".
+// extractAmount() cuma hapal Rp dan IDR, jadi tanpa penanganan ini belanja
+// yang benar-benar terjadi masuk sebagai Rp 0.
+//
+// Yang paling gampang salah di sini bukan deteksi kodenya, tapi KOMANYA:
+// "16,7" itu enam belas koma tujuh, sedangkan "1,234.56" itu seribu dua
+// ratus tiga puluh empat. Salah membaca keduanya menggeser nilainya ribuan
+// kali lipat, dan hasilnya tetap berupa angka yang kelihatan wajar.
+console.log("\nmata uang asing");
+{
+  const ekstrak = mod.extractForeignAmount;
+  const cek = (nama, dapat, harap) => {
+    const ok = JSON.stringify(dapat) === JSON.stringify(harap);
+    ok ? lolos++ : gagal++;
+    console.log((ok ? "  OK   " : "GAGAL  ") + nama);
+    if (!ok) console.log("         dapat " + JSON.stringify(dapat) + " mau " + JSON.stringify(harap));
+  };
+
+  cek("SGD 16,7 dibaca 16.7, bukan 167",
+    ekstrak("Nilai Transaksi : SGD 16,7"), { kode: "SGD", nilai: 16.7 });
+  cek("USD 1,234.56 dibaca ribuan, bukan 1.23456",
+    ekstrak("Amount USD 1,234.56"), { kode: "USD", nilai: 1234.56 });
+  cek("MYR 45 bulat", ekstrak("MYR 45"), { kode: "MYR", nilai: 45 });
+  cek("JPY 1.500 gaya Indonesia dibaca 1500",
+    ekstrak("JPY 1.500"), { kode: "JPY", nilai: 1500 });
+  cek("spasi boleh tidak ada", ekstrak("SGD16,7"), { kode: "SGD", nilai: 16.7 });
+
+  // Pola terbuka /[A-Z]{3}/ akan menangkap potongan ini dan mengarang
+  // nominal dari angka di sebelahnya. Daftar tertutup yang mencegahnya.
+  cek("BCA bukan mata uang", ekstrak("Kartu Debit BCA 7095"), null);
+  cek("QRIS bukan mata uang", ekstrak("QRIS TAP 11232026"), null);
+  cek("TID bukan mata uang", ekstrak("TID 42455747"), null);
+  cek("rupiah tidak ikut terbaca di sini", ekstrak("Rp 25.000"), null);
+  cek("tanpa angka tidak menghasilkan apa-apa", ekstrak("Harga dalam SGD"), null);
+  cek("nol ditolak", ekstrak("SGD 0"), null);
+  cek("badan kosong tidak error", ekstrak(""), null);
 }
 
 console.log(`\n${lolos} lolos, ${gagal} gagal`);

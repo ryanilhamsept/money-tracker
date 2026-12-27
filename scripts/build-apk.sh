@@ -57,8 +57,15 @@ echo "==> build v$VERSION (versionCode $CODE)"
 
 # --- 2. prebuild ------------------------------------------------------------
 cd "$MOBILE"
+# `expo prebuild` ikut nulis ulang package.json. Dulu di sini dipakai
+# `git checkout -- mobile/package.json` buat ngembaliinnya -- dan itu diam-diam
+# ngebuang perubahan dependensi yang belum di-commit. Pernah kejadian: upgrade
+# expo + expo-build-properties ilang dari package.json padahal node_modules
+# sudah terpasang, jadi build di mesin lain bakal crash. Sekarang disalin dulu,
+# dikembalikan apa adanya.
+cp "$MOBILE/package.json" "$MOBILE/.package.json.bak"
 npx expo prebuild --platform android --clean --no-install
-git -C "$REPO" checkout -- mobile/package.json 2>/dev/null || true
+mv "$MOBILE/.package.json.bak" "$MOBILE/package.json"
 
 # prebuild --clean menghapus ini, jadi ditulis ulang SETELAHnya
 echo "sdk.dir=$SDK" > "$MOBILE/android/local.properties"

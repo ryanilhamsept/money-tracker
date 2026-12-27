@@ -1,12 +1,3 @@
-// Tes importir Gmail. Jalankan: node scripts/gmail-import.test.mjs
-//
-// Semua badan email di bawah ini disalin dari email ASLI, bukan dikarang.
-// Itu penting: tiga bug terpisah hari ini semuanya lahir dari menebak format
-// email -- BCA mengirim template yang sama dalam dua bahasa, dan pola yang
-// cuma hafal satu diam-diam meleset tanpa error.
-//
-// gmail-import.gs jalan di Apps Script, jadi tidak bisa di-import langsung.
-// Fungsi murninya dipotong dari berkasnya lalu dijalankan di sini.
 import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("./gmail-import.gs", import.meta.url), "utf8");
@@ -31,14 +22,6 @@ const ambilKonstanta = (nama) => {
   }
 };
 
-// OWNER_NAME sengaja TIDAK diambil dari berkas aslinya: berkas tes ini ikut
-// masuk repo, dan nama pemilik beserta nomor rekening tidak perlu ada di
-// dalamnya. Yang diuji perilakunya, bukan namanya -- pola di bawah menirukan
-// bentuk aslinya, termasuk bagian belakang yang opsional, supaya kasus "nama
-// dipotong di tengah oleh blu" tetap terwakili.
-// Kurs dipatok 14.000 dan API-nya dipalsukan: tes tidak boleh menembak
-// internet, dan hasilnya harus sama tiap dijalankan. Yang diuji di sini
-// perkaliannya, bukan kursnya.
 const prelude = "const Utilities={formatDate:(d)=>d.toISOString().slice(0,10)};"
   + "const Logger={log:()=>{}};"
   + "const PropertiesService={getScriptProperties:()=>({getProperty:()=>null,setProperty:()=>{}})};"
@@ -61,9 +44,6 @@ const bankDari = (from) =>
   mod.BANK_CONFIG.find((b) => from.toLowerCase().indexOf(b.match) !== -1) || mod.UNKNOWN_BANK;
 
 const E = {
-  // Gesekan contactless yang DITOLAK mesin. BCA tidak memakai "Status :
-  // Gagal" seperti bank lain -- kalimatnya sendiri, dan tanpa polanya
-  // belanja yang tidak pernah terjadi masuk sebagai Rp 0 'Perlu Dicek'.
   bcaContactlessGagal: `Yth. Bapak/Ibu NAMA PEMILIK LENGKAP
 
 Transaksi contactless dengan Kartu Debit BCA TIDAK BERHASIL:
@@ -153,15 +133,6 @@ Rp20.000,00
 Tgl & Jam Transaksi
 24 Nov 2026 02:00:04 WIB`,
 
-  // Bunyi email pengembalian dana blu yang SEBENARNYA. Kalimatnya memuat
-  // "tidak berhasil" -- kata yang sama yang dipakai BCA untuk menandai
-  // transaksi gagal.
-  //
-  // Fixture ini ada khusus untuk menjaga URUTAN pemeriksaan: cek refund
-  // harus jalan LEBIH DULU daripada penjaga transaksi gagal. Kalau suatu
-  // saat urutannya dibalik -- misalnya karena kelihatan lebih rapi menaruh
-  // semua penjaga "skip" di atas -- setiap refund akan terbuang diam-diam,
-  // dan saldo pelan-pelan melenceng tanpa satu pun error.
   bluRefundTidakBerhasil: `Hai NAMA,
 Berikut detail pengembalian dana dari transaksi kamu yang tidak berhasil.
 Nominal
@@ -171,8 +142,6 @@ Garuda x bluDebit Card
 Tgl & Jam Transaksi
 15 Des 2026 13:18:00 WIB`,
 
-  // "Status : Failed" -- myBCA versi Inggris. Polanya dulu cuma hapal
-  // "Gagal", jadi QRIS yang ditolak tetap kecatat sebagai belanja.
   bcaStatusFailed: `Hi NAMA PEMILIK LENGKAP,
 You have just made a transaction using myBCA. Here are the details of your transaction :
 Status : Failed
@@ -181,9 +150,6 @@ Transaction Type : QRIS
 Merchant : WARUNG SEBELAH
 Amount : Rp 25.000`,
 
-  // Gesekan kartu debit BCA di luar negeri. Pengirimnya PasporBCA@klikbca.com,
-  // bukan bca@bca.co.id -- sebelum pengirim ini terdaftar, judulnya jatuh ke
-  // sapaan pembuka dan jadi baris "Yth." Rp 0 berkategori 'Perlu Dicek'.
   pasporContactless: `Yth. Bapak/Ibu NAMA PEMILIK LENGKAP
 Terima kasih telah bertransaksi menggunakan Kartu Debit BCA:
 No Kartu : XXXX 7095
@@ -223,10 +189,6 @@ const KASUS = [
   ["transfer BCA ke diri sendiri dilewati", BCA, E.bcaTransferDiriSendiri, "SKIP"],
   ["QRIS BCA pakai kartu kredit", BCA, E.bcaQrisKartuKredit,
     { title: "MANZONE METROPOLITANMAL", amount: 399900, source: "Credit Card - BCA", dana_dipakai: "Spend CC" }],
-  // BCA itu rekening tabungan/gaji, bukan jatah bulanan -- jatahnya ada di
-  // blu, Mandiri, BNI, dan Superbank. Tes ini dulu mengunci "Spend Bulanan",
-  // dan default itulah yang membuat lima belanja BCA bulan Desember ikut
-  // memotong jatah bulanan yang bukan sumbernya.
   ["QRIS BCA pakai rekening tetap debit", BCA, E.bcaQrisDebit,
     { title: "WARUNG SEBELAH", amount: 25000, source: "BCA", dana_dipakai: "Ambil dari tabungan" }],
   ["bayar tagihan CC template Inggris", BCA, E.bayarTagihanInggris,
@@ -236,7 +198,6 @@ const KASUS = [
   ["BCA Poket versi Inggris dilewati", BCA, E.poketInggris, "SKIP"],
   ["BCA contactless TIDAK BERHASIL dilewati", BCA, E.bcaContactlessGagal, "SKIP"],
   ["BCA Status : Failed (Inggris) dilewati", BCA, E.bcaStatusFailed, "SKIP"],
-  // Judulnya merchant, BUKAN "Yth.", dan sumbernya BCA bukan "Perlu Dicek".
   ["kartu paspor BCA luar negeri dikenali", PASPOR, E.pasporContactless,
     { title: "Bugis Junction - IRVIN (SGD 12.5)", amount: 175000,
       source: "BCA", dana_dipakai: "Ambil dari tabungan" }],
@@ -249,8 +210,6 @@ const KASUS = [
     { title: "PENGIRIM LAIN BCA", amount: 28000, category: "Transfer Masuk", type: "income" }],
   ["blu: pengembalian dana jadi pemasukan Refund", BLU, E.bluRefund,
     { title: "Refund Koreksi Transaksi QRIS TAP", amount: 20000, category: "Refund", type: "income" }],
-  // Refund yang kalimatnya memuat "tidak berhasil" TETAP refund, bukan
-  // dibuang sebagai transaksi gagal.
   ["refund blu ber-'tidak berhasil' tetap jadi Refund", BLU, E.bluRefundTidakBerhasil,
     { amount: 82148, category: "Refund", type: "income" }],
   ["kartu kredit BNI", BNI_CC, E.bniKartuKredit,
@@ -272,20 +231,6 @@ for (const [nama, dari, body, harap] of KASUS) {
   if (!ok) console.log("         dapat " + JSON.stringify(h));
 }
 
-// ---------------------------------------------------------------------
-// Dedup Grab
-//
-// Satu perjalanan Grab bisa mengirim DUA email: dari Grab sendiri (judul
-// tanpa kode) dan dari blu (judul berkode A-xxxxxx). Yang sampai duluan
-// bisa yang mana saja.
-//
-// Dedupnya dulu cuma satu arah, jadi kalau email Grab datang lebih dulu
-// barisnya masuk dua kali -- itu yang terjadi pada Grab 47.168 tanggal 6
-// Desember. Tidak ada yang error; cuma pengeluaran kelebihan 47.168 dan
-// saldo ikut meleset.
-//
-// transactionAlreadyExists memanggil Supabase, jadi di sini permintaannya
-// dipalsukan: yang diuji KUERI apa yang dikirim, bukan jawaban servernya.
 console.log("\ndedup Grab dua arah");
 {
   const srcDedup = ambilFungsi("transactionAlreadyExists");
@@ -314,14 +259,12 @@ console.log("\ndedup Grab dua arah");
   const grabBerkode = { title: "Grab* A-A5SGMQ4WWDJCAV", amount: 47168, date: "2026-12-06", time: "13:32", source: "blu" };
   const grabPolos   = { title: "Grab Transport", amount: 47168, date: "2026-12-06", time: "13:35", source: "blu" };
 
-  // Arah 1 (dulu sudah jalan): yang polos mencari pasangan berkode.
   barisDitemukan = [{ id: "x" }];
   let f = bikin((p) => p.includes("grab%25A-%25"));
   cek("judul polos ketemu pasangan berkode", f(grabPolos), true);
   cek("kuerinya memang mencari yang berkode",
     kueriTerkirim.some((p) => p.includes("grab%25A-%25")), true);
 
-  // Arah 2 (yang dulu bolong): yang berkode mencari pasangan polos.
   barisDitemukan = [{ id: "y" }];
   f = bikin((p) => p.includes("not.ilike"));
   cek("judul berkode ketemu pasangan polos", f(grabBerkode), true);
@@ -330,34 +273,18 @@ console.log("\ndedup Grab dua arah");
   cek("dan tetap dibatasi judul yang diawali grab",
     kueriTerkirim.some((p) => p.includes("grab%25")), true);
 
-  // Yang TIDAK boleh terjadi: tiga perjalanan Rp7.500 di hari yang sama
-  // (1 Desember memang ada tiga) saling menelan. Keduanya berkode, jadi
-  // pencarian pasangan polos tidak boleh menemukan apa pun.
   barisDitemukan = [];
   f = bikin(() => false);
   const grab7500 = { title: "Grab* A-A59XC3DWX7AJAV", amount: 7500, date: "2026-12-01", time: "20:04", source: "blu" };
   cek("dua Grab berkode nominal sama sehari TIDAK saling menelan",
     f(grab7500), false);
 
-  // Dan yang bukan Grab jangan ikut lewat jalur ini sama sekali.
   barisDitemukan = [];
   f = bikin(() => false);
   cek("transaksi non-Grab tidak memakai jalur Grab",
     kueriTerkirim.filter((p) => p.includes("grab")).length, 0);
 }
 
-
-// ---------------------------------------------------------------------
-// Mata uang asing
-//
-// Tap kartu di luar negeri bikin BCA mengirim "Nilai Transaksi : SGD 16,7".
-// extractAmount() cuma hapal Rp dan IDR, jadi tanpa penanganan ini belanja
-// yang benar-benar terjadi masuk sebagai Rp 0.
-//
-// Yang paling gampang salah di sini bukan deteksi kodenya, tapi KOMANYA:
-// "16,7" itu enam belas koma tujuh, sedangkan "1,234.56" itu seribu dua
-// ratus tiga puluh empat. Salah membaca keduanya menggeser nilainya ribuan
-// kali lipat, dan hasilnya tetap berupa angka yang kelihatan wajar.
 console.log("\nmata uang asing");
 {
   const ekstrak = mod.extractForeignAmount;
@@ -377,8 +304,6 @@ console.log("\nmata uang asing");
     ekstrak("JPY 1.500"), { kode: "JPY", nilai: 1500 });
   cek("spasi boleh tidak ada", ekstrak("SGD16,7"), { kode: "SGD", nilai: 16.7 });
 
-  // Pola terbuka /[A-Z]{3}/ akan menangkap potongan ini dan mengarang
-  // nominal dari angka di sebelahnya. Daftar tertutup yang mencegahnya.
   cek("BCA bukan mata uang", ekstrak("Kartu Debit BCA 7095"), null);
   cek("QRIS bukan mata uang", ekstrak("QRIS TAP 11232026"), null);
   cek("TID bukan mata uang", ekstrak("TID 42455747"), null);

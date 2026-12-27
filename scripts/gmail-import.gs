@@ -346,7 +346,21 @@ function parseTransactionEmail(body, subject, bank, dateHeader) {
     return 'SKIP_MARK_READ';
   }
 
-  if (/Status\s*\|?\s*:?\s*\|?\s*Gagal\b/i.test(body)) {
+  // Transaksi yang GAGAL tidak boleh dicatat -- barangnya tidak pernah
+  // dibeli dan uangnya tidak pernah keluar.
+  //
+  // 'Status : Gagal' saja tidak cukup: BCA memakai kalimat sendiri,
+  // "Transaksi contactless dengan Kartu Debit BCA TIDAK BERHASIL". Tanpa
+  // pola itu, gesekan yang ditolak mesin masuk sebagai belanja Rp 0
+  // berkategori 'Perlu Dicek'.
+  //
+  // LETAKNYA WAJIB SESUDAH cek refund di atas. Email pengembalian dana blu
+  // berbunyi "pengembalian dana dari transaksi kamu yang tidak berhasil" --
+  // kalau penjaga ini ditaruh lebih dulu, SEMUA refund ikut terbuang.
+  if (/Status\s*\|?\s*:?\s*\|?\s*Gagal\b/i.test(body) ||
+      /tidak berhasil/i.test(body) ||
+      /transaksi gagal/i.test(body) ||
+      /\b(?:unsuccessful|declined)\b/i.test(body)) {
     return 'SKIP_MARK_READ';
   }
 

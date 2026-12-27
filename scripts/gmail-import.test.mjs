@@ -53,6 +53,21 @@ const bankDari = (from) =>
   mod.BANK_CONFIG.find((b) => from.toLowerCase().indexOf(b.match) !== -1) || mod.UNKNOWN_BANK;
 
 const E = {
+  // Gesekan contactless yang DITOLAK mesin. BCA tidak memakai "Status :
+  // Gagal" seperti bank lain -- kalimatnya sendiri, dan tanpa polanya
+  // belanja yang tidak pernah terjadi masuk sebagai Rp 0 'Perlu Dicek'.
+  bcaContactlessGagal: `Yth. Bapak/Ibu NAMA PEMILIK LENGKAP
+
+Transaksi contactless dengan Kartu Debit BCA TIDAK BERHASIL:
+
+No Kartu              : XXXX 7095
+Nama Merchant         : Burger King
+Tanggal Transaksi     : 27-12-2026
+Nilai Transaksi       : SGD 16,7
+
+Pastikan Anda menggunakan Kartu Debit BCA Mastercard dengan fitur Contactless.
+Untuk menikmati layanan ini, silakan melakukan aktivasi di BCA mobile terlebih dahulu.`,
+
   bcaTransferOrangLain: `Hello NAMA PEMILIK LENGKAP,
 Status : Successful
 Transaction Date : 29 Nov 2026 07:24:28
@@ -130,6 +145,24 @@ Rp20.000,00
 Tgl & Jam Transaksi
 24 Nov 2026 02:00:04 WIB`,
 
+  // Bunyi email pengembalian dana blu yang SEBENARNYA. Kalimatnya memuat
+  // "tidak berhasil" -- kata yang sama yang dipakai BCA untuk menandai
+  // transaksi gagal.
+  //
+  // Fixture ini ada khusus untuk menjaga URUTAN pemeriksaan: cek refund
+  // harus jalan LEBIH DULU daripada penjaga transaksi gagal. Kalau suatu
+  // saat urutannya dibalik -- misalnya karena kelihatan lebih rapi menaruh
+  // semua penjaga "skip" di atas -- setiap refund akan terbuang diam-diam,
+  // dan saldo pelan-pelan melenceng tanpa satu pun error.
+  bluRefundTidakBerhasil: `Hai NAMA,
+Berikut detail pengembalian dana dari transaksi kamu yang tidak berhasil.
+Nominal
+Rp82.148,00
+Grab* A-A7X7TURWX25FAV
+Garuda x bluDebit Card
+Tgl & Jam Transaksi
+15 Des 2026 13:18:00 WIB`,
+
   bniKartuKredit: `Yth. Bapak/Ibu NAMA PEMILIK,
 Nama Merchant : QRIS-TITIK DESA KOTA
 Nominal Transaksi : Rp 77.000
@@ -172,6 +205,7 @@ const KASUS = [
   ["bayar tagihan CC template Indonesia", BCA, E.bayarTagihanIndonesia,
     { title: "Bayar CC BCA", amount: 1500000, category: "Account Transfer", source: "BCA" }],
   ["BCA Poket versi Inggris dilewati", BCA, E.poketInggris, "SKIP"],
+  ["BCA contactless TIDAK BERHASIL dilewati", BCA, E.bcaContactlessGagal, "SKIP"],
   ["BCA Poket versi Indonesia dilewati", BCA, E.poketIndonesia, "SKIP"],
   ["BCA Poket ditutup dilewati", BCA, E.poketTutup, "SKIP"],
   ["blu: kiriman dari rekening sendiri jadi pindah antar akun", BLU, E.bluMasukSendiri,
@@ -181,6 +215,10 @@ const KASUS = [
     { title: "PENGIRIM LAIN BCA", amount: 28000, category: "Transfer Masuk", type: "income" }],
   ["blu: pengembalian dana jadi pemasukan Refund", BLU, E.bluRefund,
     { title: "Refund Koreksi Transaksi QRIS TAP", amount: 20000, category: "Refund", type: "income" }],
+  // Refund yang kalimatnya memuat "tidak berhasil" TETAP refund, bukan
+  // dibuang sebagai transaksi gagal.
+  ["refund blu ber-'tidak berhasil' tetap jadi Refund", BLU, E.bluRefundTidakBerhasil,
+    { amount: 82148, category: "Refund", type: "income" }],
   ["kartu kredit BNI", BNI_CC, E.bniKartuKredit,
     { title: "QRIS-TITIK DESA KOTA", amount: 77000, time: "15:21", source: "Credit Card - BNI", dana_dipakai: "Spend CC" }],
   ["QRIS wondr pakai kartu kredit BNI", WONDR, E.wondrQris,

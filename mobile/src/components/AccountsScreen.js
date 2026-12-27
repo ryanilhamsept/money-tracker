@@ -755,22 +755,24 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
                                         <Text style={styles.historyChevron}>{isExpanded ? "▲" : "▼"}</Text>
                                     </View>
                                 </Pressable>
-                                {onUpdateTransaction && (
-                                    <Pressable
-                                        style={styles.installmentDelete}
-                                        onPress={() => setRenamingGroup({ key: title, value: title })}
-                                    >
-                                        <Text style={styles.iconButtonText}>✎</Text>
-                                    </Pressable>
-                                )}
-                                {installment && (
-                                    <Pressable
-                                        style={styles.installmentDelete}
-                                        onPress={() => onDeleteInstallment?.(installment.id)}
-                                    >
-                                        <Text style={styles.iconButtonDangerText}>🗑</Text>
-                                    </Pressable>
-                                )}
+                                <View style={styles.historyActions}>
+                                    {onUpdateTransaction && (
+                                        <Pressable
+                                            style={styles.installmentDelete}
+                                            onPress={() => setRenamingGroup({ key: title, value: title })}
+                                        >
+                                            <Text style={styles.iconButtonText}>✎</Text>
+                                        </Pressable>
+                                    )}
+                                    {installment && (
+                                        <Pressable
+                                            style={styles.installmentDelete}
+                                            onPress={() => onDeleteInstallment?.(installment.id)}
+                                        >
+                                            <Text style={styles.iconButtonDangerText}>🗑</Text>
+                                        </Pressable>
+                                    )}
+                                </View>
                             </View>
 
                             {renamingGroup?.key === title && (
@@ -854,30 +856,31 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
                 })}
 
                 {historyUngrouped.map((t) => (
-                    <View key={t.id} style={styles.installmentItem}>
-                        <View style={styles.installmentInfo}>
-                            <Text style={styles.installmentName} numberOfLines={1}>
-                                {t.title}
+                    <View key={t.id} style={styles.historyGroupRow}>
+                        <Pressable
+                            style={[
+                                styles.checkbox,
+                                selectedPaidIds.has(t.id) && styles.checkboxChecked,
+                            ]}
+                            onPress={() => toggleSelectedPaid(t.id)}
+                        >
+                            <Text style={styles.checkboxMark}>
+                                {selectedPaidIds.has(t.id) ? "✓" : " "}
                             </Text>
-                            <Text style={styles.installmentTerm}>
-                                {t.date}
-                                {t.time ? ` • ${t.time}` : ""}
-                            </Text>
-                        </View>
-                        <View style={styles.historyAmountRow}>
-                            <Text style={styles.installmentName}>{formatCurrency(t.amount)}</Text>
-                            <Pressable
-                                style={[
-                                    styles.checkbox,
-                                    selectedPaidIds.has(t.id) && styles.checkboxChecked,
-                                ]}
-                                onPress={() => toggleSelectedPaid(t.id)}
-                            >
-                                <Text style={styles.checkboxMark}>
-                                    {selectedPaidIds.has(t.id) ? "✓" : " "}
+                        </Pressable>
+                        <View style={styles.installmentItem}>
+                            <View style={styles.installmentInfo}>
+                                <Text style={styles.installmentName} numberOfLines={1}>
+                                    {t.title}
                                 </Text>
-                            </Pressable>
+                                <Text style={styles.installmentTerm}>
+                                    {t.date}
+                                    {t.time ? ` • ${t.time}` : ""}
+                                </Text>
+                            </View>
+                            <Text style={styles.installmentName}>{formatCurrency(t.amount)}</Text>
                         </View>
+                        <View style={styles.historyActions} />
                     </View>
                 ))}
             </View>
@@ -1569,6 +1572,18 @@ const styles = StyleSheet.create({
     color: "#9cbed4",
     fontSize: 11,
     fontWeight: "600",
+  },
+  // Lebar dikunci 70 (dua tombol 32 + celah 6) supaya baris yang cuma punya
+  // satu tombol -- atau tidak punya sama sekali -- tetap berakhir di garis
+  // yang sama. Tanpa ini, TELKOMSEL yang tidak punya tombol hapus melar
+  // 38px lebih panjang dari baris lain di sebelahnya.
+  historyActions: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexShrink: 0,
+    gap: 6,
+    justifyContent: "flex-end",
+    width: 70,
   },
   installmentDelete: {
     alignItems: "center",

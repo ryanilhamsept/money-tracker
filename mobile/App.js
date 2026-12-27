@@ -3,6 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -134,6 +135,12 @@ const HUB_APPS = [
     colors: ["#2f6f9e", "#4aa3d4"],
   },
 ];
+
+// Jatah home indicator di iPhone berponi/Dynamic Island. Angkanya tetap 34pt
+// untuk semua model yang dipakai app ini; tidak diambil dari API karena
+// react-native-safe-area-context belum terpasang dan menambah dependensi
+// native cuma demi satu angka tidak sepadan.
+const TINGGI_HOME_INDICATOR = 34;
 
 const TABS = [
   { key: "transactions", label: "Home" },
@@ -1830,7 +1837,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.surfaceBorder,
-    paddingBottom: 18,
+    // Di iOS, SafeAreaView induk menyisakan jatah home indicator (~34pt) DI BAWAH
+    // tab bar. Hasilnya ada pita kosong berwarna latar layar di dasar layar.
+    // SafeAreaView bawaan React Native tidak punya opsi mematikan satu sisi saja,
+    // jadi tab bar ditarik balik keluar lewat margin negatif lalu ruang itu
+    // dikembalikan sebagai padding miliknya sendiri. Efeknya latar tab bar yang
+    // mengisi dasar layar -- persis cara tab bar iOS bekerja -- dan labelnya
+    // duduk tepat di atas home indicator.
+    //
+    // Android tidak kena: SafeAreaView di sana cuma View biasa, jadi 18 tetap
+    // jadi penahan supaya label tidak menempel tepi layar.
+    marginBottom: Platform.OS === "ios" ? -TINGGI_HOME_INDICATOR : 0,
+    paddingBottom: Platform.OS === "ios" ? TINGGI_HOME_INDICATOR + 4 : 18,
     paddingTop: 14,
   },
   // Tiap tab dapat kolom selebar sama (flex: 1), jadi titik tengah tulisannya

@@ -118,7 +118,7 @@ function debugDumpBodies() {
 }
 
 function processTransactionEmails() {
-  const list = Gmail.Users.Messages.list('me', { q: GMAIL_QUERY, maxResults: 50 });
+  const list = Gmail.Users.Messages.list('me', { q: GMAIL_QUERY, maxResults: 100 });
   const messages = list.messages || [];
 
   const fetched = [];
@@ -792,16 +792,25 @@ function insertTransaction(tx) {
   return false;
 }
 
-function applyAccountBalanceDelta(source, delta) {
+var _akunCache = null;
+
+function ambilAkun() {
+  if (_akunCache) return _akunCache;
   const listResp = supabaseRequest(
     '/rest/v1/accounts?select=id,name&user_id=eq.' + encodeURIComponent(IMPORT_USER_ID),
     'get'
   );
   if (listResp.getResponseCode() < 200 || listResp.getResponseCode() >= 300) {
     Logger.log('Failed to fetch accounts: ' + listResp.getContentText());
-    return;
+    return null;
   }
-  const accounts = JSON.parse(listResp.getContentText());
+  _akunCache = JSON.parse(listResp.getContentText());
+  return _akunCache;
+}
+
+function applyAccountBalanceDelta(source, delta) {
+  const accounts = ambilAkun();
+  if (!accounts) return;
   const normSource = String(source || '').trim().toLowerCase();
 
   let account = accounts.find(function (a) {

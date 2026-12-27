@@ -16,6 +16,9 @@ import { formatCurrency, formatThousands, parseAmount } from "../utils/formatter
 import { categories, incomeCategories, fundSources, danaDipakaiOptions } from "../constants/options";
 import Dropdown from "./Dropdown";
 import { colors } from "../theme";
+import { getBillingMonth, getStatementDay } from "../utils/billingCycle";
+import { findCreditCardForSource } from "../utils/accountBalance";
+import { formatMonthLabel, normalizeDate, getTransactionMonth } from "../utils/date";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -50,7 +53,7 @@ function DropdownPicker({ label, options, value, onChange }) {
   );
 }
 
-export default function TransactionForm({ visible, initial, onClose, onSubmit, onDelete }) {
+export default function TransactionForm({ visible, initial, accounts = [], onClose, onSubmit, onDelete }) {
   const [form, setForm] = useState(emptyForm);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -63,6 +66,20 @@ export default function TransactionForm({ visible, initial, onClose, onSubmit, o
   const [dueDate, setDueDate] = useState("");
 
   const isEdit = Boolean(initial);
+
+  // Kartu kredit tidak langsung memotong uang: belanja pada/sesudah tanggal
+  // tutup buku baru tercetak di tagihan bulan berikutnya. Sama persis dengan
+  // hitungan di web -- dua app tidak boleh beda angkanya.
+  const kartuTagihan =
+    form.danaDipakai === "Spend CC" ? findCreditCardForSource(accounts, form.source) : null;
+
+  const bulanTagihan =
+    form.danaDipakai === "Spend CC"
+      ? getBillingMonth(normalizeDate(form.date), getStatementDay(kartuTagihan))
+      : "";
+
+  const tagihanGeserBulan =
+    Boolean(bulanTagihan) && bulanTagihan !== getTransactionMonth(form.date);
 
   useEffect(() => {
     if (visible) {
@@ -317,6 +334,21 @@ export default function TransactionForm({ visible, initial, onClose, onSubmit, o
                     onChange={setField("danaDipakai")}
                   />
                   
+                  {form.danaDipakai === "Spend CC" && bulanTagihan ? (
+                    <View style={styles.billingNote}>
+                      <Text style={styles.billingNoteTitle}>
+                        Masuk tagihan {formatMonthLabel(bulanTagihan)}
+                      </Text>
+                      <Text style={styles.billingNoteText}>
+                        {(kartuTagihan?.name ? kartuTagihan.name + " tutup" : "Tutup")} buku tgl{" "}
+                        {getStatementDay(kartuTagihan)}.{" "}
+                        {tagihanGeserBulan
+                          ? "Belanja ini sudah lewat tutup buku, jadi uangnya baru keluar bulan depan."
+                          : "Belanja ini masih masuk tagihan yang sedang berjalan."}
+                      </Text>
+                    </View>
+                  ) : null}
+
                   {form.danaDipakai === "Spend CC" && (
                     <>
                       <View style={styles.installmentToggleRow}>
@@ -462,6 +494,17 @@ export default function TransactionForm({ visible, initial, onClose, onSubmit, o
 }
 
 const styles = StyleSheet.create({
+  billingNote: {
+    borderWidth: 1,
+    borderColor: "#fde68a",
+    backgroundColor: "#fffbeb",
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginBottom: 12,
+  },
+  billingNoteTitle: { fontSize: 12, fontWeight: "700", color: "#78350f" },
+  billingNoteText: { fontSize: 11, fontWeight: "600", color: "#b45309", marginTop: 2 },
   backdrop: {
     flex: 1,
     backgroundColor: "rgba(15, 23, 42, 0.55)",

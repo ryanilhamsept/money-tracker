@@ -513,7 +513,8 @@ export default function App() {
       const convertedOffset = isNewlyConverted
         ? getFirstInstallmentMonthOffset(
             parseInt(String(form.date).split('-')[2], 10),
-            getStatementDay(convertedCard)
+            getStatementDay(convertedCard),
+            installmentDetails.dueDate
           )
         : 0;
       const convertedFirstDate = isNewlyConverted
@@ -590,7 +591,11 @@ export default function App() {
           // tanggal itu baru ditagih bulan berikutnya -- belanja 29 Agu (tutup
           // buku 25) jatuh di Sep, Okt, Nov.
           const statementDay = getStatementDay(matchedCardForDates);
-          const monthOffset = getFirstInstallmentMonthOffset(purchaseDay, statementDay);
+          const monthOffset = getFirstInstallmentMonthOffset(
+            purchaseDay,
+            statementDay,
+            installmentDetails.dueDate
+          );
 
           const candidates = Array.from({ length: term }, (_, i) => ({
               ...form,
@@ -1407,6 +1412,7 @@ export default function App() {
       <TransactionForm
         visible={formVisible}
         initial={editingTransaction}
+        accounts={accounts}
         onClose={closeForm}
         onSubmit={handleFormSubmit}
         onDelete={editingTransaction ? handleFormDelete : null}
@@ -1826,20 +1832,20 @@ const styles = StyleSheet.create({
     borderTopColor: colors.surfaceBorder,
     paddingBottom: 18,
     paddingTop: 14,
-    // Jaraknya dibagi rata ANTAR tulisan, bukan lebar kotaknya yang disamakan.
-    // Dengan kotak sama lebar, tiap label memang duduk di tengah kotaknya
-    // masing-masing -- tapi karena panjang katanya beda jauh ("Plan" vs
-    // "Tahunan"), jarak yang kelihatan jadi timpang: "Bulanan Tahunan" nempel
-    // sementara "Akun" dan "Plan" berjauhan. space-evenly menyamakan enam
-    // celahnya, termasuk yang di kiri dan kanan layar.
-    justifyContent: "space-evenly",
   },
+  // Tiap tab dapat kolom selebar sama (flex: 1), jadi titik tengah tulisannya
+  // berjarak sama persis dari kiri ke kanan.
+  //
+  // Sebelumnya dipakai space-evenly dengan kotak selebar tulisannya. Itu
+  // menyamakan CELAH antar kata, bukan posisi katanya -- dan karena panjang
+  // katanya beda jauh ("Plan" 4 huruf vs "Tahunan" 7), label-labelnya jadi
+  // mendarat di posisi yang tidak beraturan. Kolom sama lebar yang bikin
+  // barisnya kelihatan rata, dan itu juga cara tab bar iOS bekerja.
   tabItem: {
+    flex: 1,
     alignItems: "center",
     paddingVertical: 4,
-    // Kotaknya ikut lebar tulisan, jadi area sentuhnya diberi sedikit ruang
-    // tambahan supaya "Plan" tidak jadi target yang sempit.
-    paddingHorizontal: 6,
+    paddingHorizontal: 2,
   },
   tabLabel: {
     color: colors.textFaint,

@@ -37,6 +37,7 @@ import {
     shiftMonth,
     today,
     addMonthsToDate,
+    formatMonthLabel,
 } from "../utils/date";
 
 import { formatCurrency, formatThousands, parseAmount } from "../utils/currency";
@@ -46,6 +47,7 @@ import {
     compareTransactionsNewestFirst,
 } from "../utils/transactions";
 import {
+    getBillingMonth,
     getFirstInstallmentMonthOffset,
     getStatementDay,
 } from "../utils/billingCycle";
@@ -191,7 +193,25 @@ export default function Tracker({
     // ikut diperhitungkan supaya peringatannya muncul sebelum disimpan, tapi
     // pemasukan tidak -- uang yang masuk bukan belanja, dan menghitungnya bikin
     // peringatan "melewati limit" nongol waktu mencatat gaji.
-    const previewAmount = isIncome
+    // Kartu kredit tidak langsung memotong uang: belanja pada/sesudah tanggal
+    // tutup buku baru tercetak di tagihan bulan berikutnya. Dihitung di sini
+    // supaya form bisa bilang bulan tagihannya sebelum disimpan -- dan supaya
+    // belanja yang tagihannya geser tidak ikut dijumlah ke limit hari ini.
+    const kartuTagihan = isSpendCC
+        ? findCreditCardForSource(
+              accounts,
+              activeFundSources.includes(form.source) ? form.source : (activeFundSources[0] || "Mandiri")
+          )
+        : null;
+
+    const bulanTagihan = isSpendCC
+        ? getBillingMonth(normalizeDate(form.date), getStatementDay(kartuTagihan))
+        : "";
+
+    const tagihanGeserBulan =
+        !!bulanTagihan && bulanTagihan !== getTransactionMonth(form.date);
+
+    const previewAmount = isIncome || tagihanGeserBulan
         ? 0
         : parseAmount(form.amount);
 
@@ -382,7 +402,11 @@ export default function Tracker({
                 // pada/sesudah tanggal itu baru ditagih bulan berikutnya --
                 // belanja 29 Agu (tutup buku 25) jatuh di Sep, Okt, Nov.
                 const statementDay = getStatementDay(matchedCard);
-                const monthOffset = getFirstInstallmentMonthOffset(d, statementDay);
+                const monthOffset = getFirstInstallmentMonthOffset(
+                    d,
+                    statementDay,
+                    installmentDetails.dueDate
+                );
 
                 const candidates = Array.from({ length: term }, (_, i) => ({
                     ...form,
@@ -852,6 +876,22 @@ export default function Tracker({
                                     />
                                 </div>
                             </div>
+
+                            {isSpendCC && bulanTagihan && (
+                                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+                                    <p className="text-xs font-bold text-amber-900">
+                                        Masuk tagihan {formatMonthLabel(bulanTagihan)}
+                                    </p>
+                                    <p className="mt-0.5 text-[11px] font-semibold text-amber-700">
+                                        {kartuTagihan?.name
+                                            ? `${kartuTagihan.name} tutup buku tgl ${getStatementDay(kartuTagihan)}. `
+                                            : `Tutup buku tgl ${getStatementDay(kartuTagihan)}. `}
+                                        {tagihanGeserBulan
+                                            ? "Belanja ini sudah lewat tutup buku, jadi uangnya baru keluar bulan depan -- tidak ikut dijumlah ke limit belanja hari ini."
+                                            : "Belanja ini masih masuk tagihan yang sedang berjalan."}
+                                    </p>
+                                </div>
+                            )}
 
                             {isSpendCC && (
                                 <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">

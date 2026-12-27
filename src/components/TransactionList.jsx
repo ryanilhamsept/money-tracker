@@ -162,7 +162,8 @@ export default function TransactionList({
         const monthOffset = wantsInstallment
             ? getFirstInstallmentMonthOffset(
                   parseInt(String(editForm.date).split("-")[2], 10),
-                  getStatementDay(installmentCard)
+                  getStatementDay(installmentCard),
+                  installmentDetails.dueDate
               )
             : 0;
         const firstDate = wantsInstallment

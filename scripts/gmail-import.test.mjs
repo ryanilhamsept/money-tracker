@@ -36,12 +36,20 @@ const ambilKonstanta = (nama) => {
 // dalamnya. Yang diuji perilakunya, bukan namanya -- pola di bawah menirukan
 // bentuk aslinya, termasuk bagian belakang yang opsional, supaya kasus "nama
 // dipotong di tengah oleh blu" tetap terwakili.
+// Kurs dipatok 14.000 dan API-nya dipalsukan: tes tidak boleh menembak
+// internet, dan hasilnya harus sama tiap dijalankan. Yang diuji di sini
+// perkaliannya, bukan kursnya.
 const prelude = "const Utilities={formatDate:(d)=>d.toISOString().slice(0,10)};"
+  + "const Logger={log:()=>{}};"
+  + "const PropertiesService={getScriptProperties:()=>({getProperty:()=>null,setProperty:()=>{}})};"
+  + "const UrlFetchApp={fetch:()=>({getResponseCode:()=>200,"
+  + "getContentText:()=>JSON.stringify({result:'success',rates:{IDR:14000}})})};"
   + "const OWNER_NAME=/nama\\s*pemilik(?:\\s*lengkap)?/i;"
   + ["RECIPIENT_LABELS", "BANK_CONFIG", "GRAB_PAYMENT_SOURCES",
      "UNKNOWN_BANK", "INDO_MONTHS"].map(ambilKonstanta).join("");
 const fungsi = ["isTransferToSelf", "parseTransactionEmail", "headerDateFallback",
-  "extractLabelledAmount", "extractAmount", "extractForeignAmount", "extractDateTime", "extractTitle",
+  "extractLabelledAmount", "extractAmount", "extractForeignAmount", "kursKeRupiah",
+  "extractDateTime", "extractTitle",
   "isAccountTransfer", "remapKnownMerchant", "paidByCreditCard",
   "extractGrabPaymentSource", "parseRupiah", "parseIDR", "parseIndoDate",
   "guessCategory"].map(ambilFungsi).join("\n");
@@ -173,6 +181,16 @@ Transaction Type : QRIS
 Merchant : WARUNG SEBELAH
 Amount : Rp 25.000`,
 
+  // Gesekan kartu debit BCA di luar negeri. Pengirimnya PasporBCA@klikbca.com,
+  // bukan bca@bca.co.id -- sebelum pengirim ini terdaftar, judulnya jatuh ke
+  // sapaan pembuka dan jadi baris "Yth." Rp 0 berkategori 'Perlu Dicek'.
+  pasporContactless: `Yth. Bapak/Ibu NAMA PEMILIK LENGKAP
+Terima kasih telah bertransaksi menggunakan Kartu Debit BCA:
+No Kartu : XXXX 7095
+Nama Merchant : Bugis Junction - IRVIN
+Tanggal Transaksi : 26-12-2026
+Nilai Transaksi : SGD 12,5`,
+
   bniKartuKredit: `Yth. Bapak/Ibu NAMA PEMILIK,
 Nama Merchant : QRIS-TITIK DESA KOTA
 Nominal Transaksi : Rp 77.000
@@ -194,6 +212,7 @@ E.bluMasukOrangLain = E.bluMasukSendiri
   .replace("Rp5.000.000,00", "Rp28.000,00");
 
 const BCA = "bca@bca.co.id";
+const PASPOR = "PasporBCA@klikbca.com";
 const BLU = "receipts@blubybcadigital.id";
 const BNI_CC = "bnicreditcard@bni.co.id";
 const WONDR = "wondr@bni.co.id";
@@ -217,6 +236,10 @@ const KASUS = [
   ["BCA Poket versi Inggris dilewati", BCA, E.poketInggris, "SKIP"],
   ["BCA contactless TIDAK BERHASIL dilewati", BCA, E.bcaContactlessGagal, "SKIP"],
   ["BCA Status : Failed (Inggris) dilewati", BCA, E.bcaStatusFailed, "SKIP"],
+  // Judulnya merchant, BUKAN "Yth.", dan sumbernya BCA bukan "Perlu Dicek".
+  ["kartu paspor BCA luar negeri dikenali", PASPOR, E.pasporContactless,
+    { title: "Bugis Junction - IRVIN (SGD 12.5)", amount: 175000,
+      source: "BCA", dana_dipakai: "Ambil dari tabungan" }],
   ["BCA Poket versi Indonesia dilewati", BCA, E.poketIndonesia, "SKIP"],
   ["BCA Poket ditutup dilewati", BCA, E.poketTutup, "SKIP"],
   ["blu: kiriman dari rekening sendiri jadi pindah antar akun", BLU, E.bluMasukSendiri,

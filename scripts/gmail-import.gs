@@ -42,6 +42,14 @@ const BANK_CONFIG = [
   // Sebelumnya 'Spend Bulanan', dan lima belanja BCA bulan Desember ikut
   // memotong jatah bulanan yang bukan sumbernya.
   { match: 'bca@bca.co.id', source: 'BCA', dana: 'Ambil dari tabungan', card: 'Credit Card - BCA' },
+  // Kartu Debit/Paspor BCA, terutama transaksi luar negeri. Pengirimnya
+  // BUKAN bca@bca.co.id, dan selama belum terdaftar di sini SEMUA gesekan
+  // kartu ini masuk sebagai 'Perlu Dicek' berjudul "Yth." -- judulnya jatuh
+  // ke sapaan pembuka karena tidak ada bank yang cocok.
+  //
+  // Kartu 7095 itu kartu debit BCA, jadi dananya tabungan, sama seperti
+  // bca@bca.co.id di atas.
+  { match: 'pasporbca@klikbca.com', source: 'BCA', dana: 'Ambil dari tabungan' },
   { match: 'no-reply@grab.com', source: 'Superbank', dana: 'Spend Bulanan', defaultTitle: 'Grab', isGrab: true },
 ];
 

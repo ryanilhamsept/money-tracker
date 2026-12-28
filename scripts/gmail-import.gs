@@ -237,6 +237,7 @@ function getEmailBody(message) {
   var html = htmlPart ? decodeBase64Url(htmlPart.data) : '';
   if (!html) return plain || '';
 
+  html = html.replace(/<!--[\s\S]*?-->/g, '');
   html = html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '');
   html = html.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
   html = html.replace(/<head[^>]*>[\s\S]*?<\/head>/gi, '');

@@ -22,7 +22,9 @@ const ambilKonstanta = (nama) => {
   }
 };
 
-const prelude = "const Utilities={formatDate:(d)=>d.toISOString().slice(0,10)};"
+const prelude = "const Utilities={formatDate:(d)=>d.toISOString().slice(0,10),"
+  + "base64Decode:(x)=>Buffer.from(x,'base64').toString('utf8'),"
+  + "newBlob:(x)=>({getDataAsString:()=>x})};"
   + "const Logger={log:()=>{}};"
   + "const PropertiesService={getScriptProperties:()=>({getProperty:()=>null,setProperty:()=>{}})};"
   + "const UrlFetchApp={fetch:()=>({getResponseCode:()=>200,"
@@ -35,10 +37,10 @@ const fungsi = ["isTransferToSelf", "parseTransactionEmail", "headerDateFallback
   "extractDateTime", "extractTitle",
   "isAccountTransfer", "remapKnownMerchant", "paidByCreditCard",
   "extractGrabPaymentSource", "parseRupiah", "parseIDR", "parseIndoDate",
-  "guessCategory"].map(ambilFungsi).join("\n");
+  "guessCategory", "collectParts", "decodeBase64Url", "getEmailBody"].map(ambilFungsi).join("\n");
 
 const mod = new Function(
-  prelude + fungsi + "; return { parseTransactionEmail, extractForeignAmount, BANK_CONFIG, UNKNOWN_BANK };"
+  prelude + fungsi + "; return { parseTransactionEmail, extractForeignAmount, getEmailBody, BANK_CONFIG, UNKNOWN_BANK };"
 )();
 const bankDari = (from) =>
   mod.BANK_CONFIG.find((b) => from.toLowerCase().indexOf(b.match) !== -1) || mod.UNKNOWN_BANK;
@@ -311,6 +313,50 @@ console.log("\nmata uang asing");
   cek("tanpa angka tidak menghasilkan apa-apa", ekstrak("Harga dalam SGD"), null);
   cek("nol ditolak", ekstrak("SGD 0"), null);
   cek("badan kosong tidak error", ekstrak(""), null);
+}
+
+// Email "Informasi Transaksi Debit BCA Mastercard - Contactless" membawa contoh
+// template yang DIKOMENTARI di dalam HTML-nya -- lengkap dengan merchant
+// TOKOPEDIA dan "Nilai Transaksi : IDR 10.000". Contoh itu muncul SEBELUM data
+// asli, jadi kalau komentarnya tidak dibuang, yang kecatat merchant dan nominal
+// palsu dari contoh, bukan transaksi yang sebenarnya.
+{
+const cek = (nama, dapat, harap) => {
+  const ok = dapat === harap;
+  if (ok) lolos++; else gagal++;
+  console.log((ok ? "  OK   " : "GAGAL  ") + nama);
+  if (!ok) console.log("         dapat " + JSON.stringify(dapat) + " mau " + JSON.stringify(harap));
+};
+
+const htmlContactless = [
+  "<html><head><style>p{color:red}</style></head><body>",
+  "<p>Yth. Bapak/Ibu <span>NAMA PEMILIK</p>",
+  "<!--",
+  " No Kartu : XXXX 1234</p>",
+  "<p style=\"font-size:18px\">Nama Merchant : TOKOPEDIA</p>",
+  "<p style=\"font-size:18px\">Tanggal Transaksi : 06-06-2022</p>",
+  "<p style=\"font-size:18px\">Nilai Transaksi : IDR 10.000</p>",
+  " -->",
+  "<table><tr><td><p>Nama Merchant</p></td><td><p> : <span>7-ELEVEN - ESPLANADE M</p></td></tr>",
+  "<tr><td><p>Tanggal Transaksi</p></td><td><p> : <span>25-12-2026 </p></td></tr>",
+  "<tr><td><p>Nilai Transaksi</p></td><td><p> : <span>SGD 3,3</p></td></tr></table>",
+  "</body></html>",
+].join("\n");
+
+const pesanHtml = {
+  payload: {
+    mimeType: "text/html",
+    body: { data: Buffer.from(htmlContactless, "utf8").toString("base64url") },
+  },
+};
+const badan = mod.getEmailBody(pesanHtml);
+
+cek("contoh template TOKOPEDIA tidak ikut terbaca", /TOKOPEDIA/.test(badan), false);
+cek("nominal contoh IDR 10.000 tidak ikut terbaca", /10\.000/.test(badan), false);
+cek("tanggal contoh 06-06-2022 tidak ikut terbaca", /06-06-2022/.test(badan), false);
+cek("merchant asli tetap terbaca", /7-ELEVEN - ESPLANADE M/.test(badan), true);
+cek("nominal asli tetap terbaca", /SGD 3,3/.test(badan), true);
+cek("tanggal asli tetap terbaca", /25-12-2026/.test(badan), true);
 }
 
 console.log(`\n${lolos} lolos, ${gagal} gagal`);

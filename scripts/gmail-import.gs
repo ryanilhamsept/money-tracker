@@ -12,6 +12,11 @@ const RECIPIENT_LABELS =
   'Beneficiary Name|Nama Penerima|Penerima|Nama Tujuan|Tujuan Pembayaran|' +
   'Pembayaran Ke|Payment to|Kepada|Recipient|bluAccount';
 
+// Sapaan pembuka, bukan nama orang/merchant. Email "Notifikasi Transaksi" BCA
+// dibuka dengan "Kepada Yth." -- dan "Kepada" ada di RECIPIENT_LABELS, jadi
+// tanpa saringan ini judul transaksinya jadi "Yth." bukan nama merchantnya.
+const BUKAN_NAMA = /^(?:yth\.?|bapak|ibu|bapak\s*\/\s*ibu|pemegang|nasabah|pelanggan)\b/i;
+
 function isTransferToSelf(body) {
   const re = new RegExp('(?:' + RECIPIENT_LABELS + ')\\s*:?\\s*\\n?\\s*([^\\n]{2,80})', 'gi');
   let m;
@@ -593,14 +598,25 @@ function extractTitle(body, subject, bank) {
     if (order) return 'Grab* ' + order[1].trim();
   }
 
-  const labelRe = new RegExp(
-    '(?:Merchant\\s*\\/\\s*ATM|Merchant(?!\\s*Location)|Order from|Pesanan dari|Nama Produk|' +
-      RECIPIENT_LABELS +
-      ')\\s*:?\\s*\\n?\\s*([^\\n]{2,60})',
-    'i'
-  );
-  const m = body.match(labelRe);
-  if (m) return remapKnownMerchant(m[1].trim());
+  const MERCHANT_LABELS =
+    'Merchant\\s*\\/\\s*ATM|Merchant(?!\\s*Location)|Order from|Pesanan dari|Nama Produk';
+
+  const cobaLabel = function (labels) {
+    const re = new RegExp('(?:' + labels + ')\\s*:?\\s*\\n?\\s*([^\\n]{2,60})', 'gi');
+    let hit;
+    while ((hit = re.exec(body)) !== null) {
+      const isi = hit[1].trim();
+      if (isi && !BUKAN_NAMA.test(isi)) return isi;
+    }
+    return null;
+  };
+
+  const merchant = cobaLabel(MERCHANT_LABELS);
+  if (merchant) return remapKnownMerchant(merchant);
+
+  const penerima = cobaLabel(RECIPIENT_LABELS);
+  if (penerima) return remapKnownMerchant(penerima);
+
   if (bank.defaultTitle) return bank.defaultTitle;
   return subject.trim();
 }
@@ -706,6 +722,29 @@ function transactionAlreadyExists(tx) {
     if (grabResponse.getResponseCode() >= 200 && grabResponse.getResponseCode() < 300) {
       const grabRows = JSON.parse(grabResponse.getContentText());
       if (Array.isArray(grabRows) && grabRows.length > 0) return true;
+    }
+  }
+
+  // Satu transaksi luar negeri bisa datang lewat beberapa email (BCA kirim 1
+  // "Contactless" + 2 "Notifikasi" yang isinya sama). Nominal rupiahnya bisa
+  // beda tipis antar-email kalau kurs sempat di-refresh di antara dua run --
+  // pernah kejadian selisih Rp 41 untuk SGD 7 yang sama. Jadi dicek juga tanpa
+  // melibatkan nominal: merchant yang sama, di menit yang sama, dari sumber
+  // yang sama, praktis tidak mungkin dua transaksi berbeda.
+  if (tx.time && tx.title) {
+    const samaParams = [
+      'user_id=eq.' + encodeURIComponent(IMPORT_USER_ID),
+      'source=eq.' + encodeURIComponent(tx.source),
+      'title=eq.' + encodeURIComponent(tx.title),
+      'date=eq.' + encodeURIComponent(tx.date),
+      'time=eq.' + encodeURIComponent(tx.time),
+      'select=id',
+      'limit=1',
+    ].join('&');
+    const samaResponse = supabaseRequest('/rest/v1/transactions?' + samaParams, 'get');
+    if (samaResponse.getResponseCode() >= 200 && samaResponse.getResponseCode() < 300) {
+      const samaRows = JSON.parse(samaResponse.getContentText());
+      if (Array.isArray(samaRows) && samaRows.length > 0) return true;
     }
   }
 

@@ -22,7 +22,7 @@ const ambilKonstanta = (nama) => {
   }
 };
 
-const prelude = "const Utilities={formatDate:(d)=>d.toISOString().slice(0,10),"
+const prelude = ambilKonstanta("BUKAN_NAMA") + "const Utilities={formatDate:(d)=>d.toISOString().slice(0,10),"
   + "base64Decode:(x)=>Buffer.from(x,'base64').toString('utf8'),"
   + "newBlob:(x)=>({getDataAsString:()=>x})};"
   + "const Logger={log:()=>{}};"
@@ -37,10 +37,10 @@ const fungsi = ["isTransferToSelf", "parseTransactionEmail", "headerDateFallback
   "extractDateTime", "extractTitle",
   "isAccountTransfer", "remapKnownMerchant", "paidByCreditCard",
   "extractGrabPaymentSource", "parseRupiah", "parseIDR", "parseIndoDate",
-  "guessCategory", "collectParts", "decodeBase64Url", "getEmailBody"].map(ambilFungsi).join("\n");
+  "extractTitle", "guessCategory", "collectParts", "decodeBase64Url", "getEmailBody"].map(ambilFungsi).join("\n");
 
 const mod = new Function(
-  prelude + fungsi + "; return { parseTransactionEmail, extractForeignAmount, getEmailBody, BANK_CONFIG, UNKNOWN_BANK };"
+  prelude + fungsi + "; return { parseTransactionEmail, extractForeignAmount, extractTitle, getEmailBody, BANK_CONFIG, UNKNOWN_BANK };"
 )();
 const bankDari = (from) =>
   mod.BANK_CONFIG.find((b) => from.toLowerCase().indexOf(b.match) !== -1) || mod.UNKNOWN_BANK;
@@ -357,6 +357,69 @@ cek("tanggal contoh 06-06-2022 tidak ikut terbaca", /06-06-2022/.test(badan), fa
 cek("merchant asli tetap terbaca", /7-ELEVEN - ESPLANADE M/.test(badan), true);
 cek("nominal asli tetap terbaca", /SGD 3,3/.test(badan), true);
 cek("tanggal asli tetap terbaca", /25-12-2026/.test(badan), true);
+}
+
+{
+const cek = (nama, dapat, harap) => {
+  const ok = dapat === harap;
+  if (ok) lolos++; else gagal++;
+  console.log((ok ? "  OK   " : "GAGAL  ") + nama);
+  if (!ok) console.log("         dapat " + JSON.stringify(dapat) + " mau " + JSON.stringify(harap));
+};
+
+// Email "Notifikasi Transaksi" BCA dibuka dengan "Kepada Yth." -- dan "Kepada"
+// ada di RECIPIENT_LABELS. Tanpa saringan sapaan, judulnya jadi "Yth." bukan
+// nama merchant, dan itu bikin satu transaksi kecatat beberapa kali dengan
+// judul berbeda.
+const notifikasi = [
+  "Kepada Yth.",
+  "Bapak/Ibu Pemegang Kartu Paspor BCA",
+  "Terima kasih telah bertransaksi menggunakan Kartu Paspor BCA:",
+  "Nomor Kartu",
+  " : XXXXXXXXXXXX7095",
+  "Tanggal",
+  " : 25-12-2026",
+  "Merchant",
+  " : 7-ELEVEN - ESPLANADE M",
+  "Negara",
+  " : THE REPUBLIC OF SINGAPORE",
+  "Nominal",
+  " : SGD 3,3",
+].join("\n");
+
+const bankBca = { source: "BCA", dana: "Ambil dari tabungan" };
+cek("Notifikasi: merchant menang atas sapaan 'Kepada Yth.'",
+  mod.extractTitle(notifikasi, "Notifikasi Transaksi", bankBca),
+  "7-ELEVEN - ESPLANADE M");
+
+const contactless = [
+  "Yth. Bapak/Ibu NAMA PEMILIK",
+  "Terima kasih telah bertransaksi menggunakan Kartu Debit BCA:",
+  "No Kartu",
+  " : XXXX 7095",
+  "Nama Merchant",
+  " : MR.COCONUT-ORCHARDGATE",
+  "Tanggal Transaksi",
+  " : 25-12-2026",
+].join("\n");
+cek("Contactless: nama merchant tetap kebaca",
+  mod.extractTitle(contactless, "Informasi Transaksi Debit BCA Mastercard - Contactless", bankBca),
+  "MR.COCONUT-ORCHARDGATE");
+
+cek("dua email beda format menghasilkan judul yang sama",
+  mod.extractTitle(notifikasi, "Notifikasi Transaksi", bankBca) ===
+  mod.extractTitle(notifikasi.replace("Kepada Yth.", "Yth. Bapak/Ibu NAMA"), "x", bankBca),
+  true);
+
+// Label penerima asli tetap dipakai kalau tidak ada label merchant.
+const transfer = ["Beneficiary Name", " : BUDI SANTOSO", "Nominal", " : Rp 50.000"].join("\n");
+cek("transfer tanpa merchant tetap pakai nama penerima",
+  mod.extractTitle(transfer, "Transfer", bankBca), "BUDI SANTOSO");
+
+// Kalau benar-benar tidak ada yang bisa dipakai, jatuh ke subject -- bukan "Yth.".
+const cumaSapaan = ["Kepada Yth.", "Bapak/Ibu Pemegang Kartu"].join("\n");
+cek("tidak ada label berguna: jatuh ke subject, bukan 'Yth.'",
+  mod.extractTitle(cumaSapaan, "Notifikasi Transaksi", bankBca), "Notifikasi Transaksi");
 }
 
 console.log(`\n${lolos} lolos, ${gagal} gagal`);

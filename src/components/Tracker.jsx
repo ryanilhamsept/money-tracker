@@ -56,7 +56,6 @@ import {
     getInstallmentBaseTitle,
 } from "../utils/installmentTitle";
 import { isExpense } from "../utils/report";
-import { jatahPerAkun } from "../utils/budgetPerAccount";
 import { withUsedValues } from "../utils/optionList";
 
 export default function Tracker({
@@ -72,14 +71,6 @@ export default function Tracker({
     accounts = [],
     addInstallment,
 }) {
-    // Rincian jatah per akun. Begitu jatahnya dibagi ke beberapa rekening,
-    // satu angka "Sisa Budget" tidak lagi memberi tahu rekening MANA yang
-    // mau jebol -- dan itu satu-satunya hal yang perlu diketahui sebelum
-    // belanja berikutnya.
-    const jatah = useMemo(
-        () => jatahPerAkun(accounts, transactions, currentMonth(), today()),
-        [accounts, transactions]
-    );
 
     const [query, setQuery] = useState("");
     const [categoryFilter, setCategoryFilter] = useState("all");
@@ -679,59 +670,6 @@ export default function Tracker({
                                 </p>
                             </div>
                         </div>
-
-                        {jatah.adaJatah && (
-                            <div className="border-t border-slate-200 pt-4">
-                                <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
-                                    Jatah per akun
-                                </p>
-
-                                <ul className="space-y-2.5">
-                                    {jatah.rincian.map((r) => (
-                                        <li key={r.account.id}>
-                                            <div className="flex items-baseline justify-between gap-3">
-                                                <span className="truncate text-sm font-bold text-slate-700">
-                                                    {r.account.name}
-                                                </span>
-                                                <span
-                                                    className={`shrink-0 text-sm font-black ${r.lewat ? "text-rose-500" : r.mepet ? "text-amber-500" : "text-slate-900"}`}
-                                                >
-                                                    {formatCurrency(r.sisa)}
-                                                </span>
-                                            </div>
-
-                                            {/* Bar-nya cuma digambar kalau ada jatahnya. Akun tanpa
-                                                jatah persennya tidak terdefinisi -- bukan nol, bukan
-                                                seratus -- jadi bar apa pun di situ akan berbohong. */}
-                                            {r.persen !== null ? (
-                                                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                                                    <div
-                                                        className={`h-full rounded-full ${r.lewat ? "bg-rose-500" : r.mepet ? "bg-amber-500" : "bg-sky-500"}`}
-                                                        style={{ width: `${r.persen}%` }}
-                                                    />
-                                                </div>
-                                            ) : null}
-
-                                            <p className="mt-1 text-[11px] font-semibold text-slate-400">
-                                                {`${formatCurrency(r.kepakai)} dari ${formatCurrency(r.jatah)}${r.lewat ? " — lewat jatah" : r.mepet ? " — mau habis" : ""}`}
-                                            </p>
-                                        </li>
-                                    ))}
-                                </ul>
-
-                                {/* Belanja yang tidak punya jatah: akunnya tidak dianggarkan,
-                                    atau sumbernya tidak cocok akun mana pun. Tanpa baris ini,
-                                    jumlah per akun tidak akan pernah sama dengan totalnya dan
-                                    selisihnya tidak ada petunjuk sebabnya. */}
-                                {jatah.tanpaAkun > 0 && (
-                                    <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-700">
-                                        {formatCurrency(jatah.tanpaAkun)} dari {jatah.barisTanpaAkun} transaksi
-                                        tidak dianggarkan — ikut terhitung di total, tapi tidak masuk
-                                        rincian di atas.
-                                    </p>
-                                )}
-                            </div>
-                        )}
                     </CardContent>
                 </Card>
 

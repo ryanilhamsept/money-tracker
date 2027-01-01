@@ -9,5 +9,5 @@
 // kali build APK. Kalau versionCode tidak naik, Android tidak menganggapnya
 // update dan app lama tetap terpasang.
 
-export const APP_VERSION = "1.1.11";
-export const BUILD_DATE = "2026-12-28";
+export const APP_VERSION = "1.1.12";
+export const BUILD_DATE = "2027-01-01";

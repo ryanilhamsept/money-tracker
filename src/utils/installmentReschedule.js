@@ -25,10 +25,19 @@ import { formatInstallmentTitle } from "./installmentTitle.js";
 //                      jadi angsuran pertamanya tidak boleh jatuh di tanggal
 //                      belanjanya. Untuk grup yang sudah jadi cicilan, jangan
 //                      diisi -- tanggal angsuran pertamanya sudah benar.
-//   totalPinjaman   -- tulis ke installmentTotalLoan di angsuran ke-1. Juga
-//                      khusus konversi; untuk grup yang sudah ada, angka itu
-//                      sudah tersimpan dan menimpanya bisa mengecilkan total
-//                      yang ditampilkan kartu.
+//   totalPinjaman   -- total utang yang sebenarnya. Dipakai sebagai angka
+//                      yang DIBAGI, dan ditulis ke installmentTotalLoan di
+//                      angsuran ke-1.
+//
+//                      Ini penting waktu sebagian angsuran belum tercatat.
+//                      TELKOMSEL 1.887.000 untuk 6 bulan cuma punya 3 baris
+//                      di database; menjumlahkan barisnya cuma dapat 943.500,
+//                      dan membaginya 6 menghasilkan 157.250 -- separuh dari
+//                      cicilan yang sebenarnya. Angka tersimpan selalu lebih
+//                      dipercaya daripada jumlah baris yang ada.
+//
+//                      Kalau tidak diisi (atau bukan angka positif), barulah
+//                      jumlah barisnya yang dipakai.
 export const jadwalUlangCicilan = (
   angsuran = [],
   tenorBaru = 0,
@@ -44,7 +53,9 @@ export const jadwalUlangCicilan = (
     return { ubah: [], tambah: [], hapus: [], total: 0, perBulan: 0, valid: false };
   }
 
-  const total = urut.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const jumlahBaris = urut.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const diketahui = Number(totalPinjaman);
+  const total = Number.isFinite(diketahui) && diketahui > 0 ? diketahui : jumlahBaris;
   const perBulan = Math.floor(total / tenor);
   // Sisa pembagian ditumpuk di angsuran terakhir supaya penjumlahannya utuh.
   const terakhir = total - perBulan * (tenor - 1);

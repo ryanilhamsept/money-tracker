@@ -118,6 +118,19 @@ export default function Accounts({
     // lanjut dan hasilnya setengah jadi tanpa ada yang memberi tahu.
     const [gagalJadwal, setGagalJadwal] = useState("");
 
+    // Total utang satu grup cicilan yang SEBENARNYA.
+    //
+    // Bukan jumlah barisnya: kalau sebagian angsuran belum tercatat, jumlah
+    // baris lebih kecil dari utang aslinya. TELKOMSEL 1.887.000 untuk 6 bulan
+    // cuma punya 3 baris, jadi menjumlahkannya cuma dapat 943.500. Angka yang
+    // benar sudah tersimpan -- kartunya memang menampilkan angka ini.
+    const totalPinjamanGrup = (anggota = [], installment = null) => {
+        const dariRencana = Number(installment?.totalLoan) || 0;
+        if (dariRencana > 0) return dariRencana;
+        const pembawa = anggota.find((t) => Number(t.installmentTotalLoan) > 0);
+        return Number(pembawa?.installmentTotalLoan) || 0;
+    };
+
     // Tanggal angsuran ke-1 kalau satu belanja diubah jadi cicilan.
     //
     // Bukan tanggal belanjanya: kartu tutup buku tiap tanggal tertentu, dan
@@ -206,7 +219,9 @@ export default function Accounts({
         if (!semuaAngsuran.length) return;
 
         const tenorBaru = Number(renamingGroup?.tenor) || semuaAngsuran.length;
-        const rencana = jadwalUlangCicilan(semuaAngsuran, tenorBaru, nextBase);
+        const rencana = jadwalUlangCicilan(semuaAngsuran, tenorBaru, nextBase, {
+            totalPinjaman: totalPinjamanGrup(semuaAngsuran, installment) || null,
+        });
         if (!rencana.valid) return;
 
         setIsRenamingBusy(true);
@@ -1135,7 +1150,11 @@ export default function Accounts({
                                             const rencana = jadwalUlangCicilan(
                                                 semua,
                                                 Number(renamingGroup.tenor) || 0,
-                                                renamingGroup.value || title
+                                                renamingGroup.value || title,
+                                                {
+                                                    totalPinjaman:
+                                                        totalPinjamanGrup(semua, installment) || null,
+                                                }
                                             );
                                             const nama = (renamingGroup.value || "nama").trim();
 

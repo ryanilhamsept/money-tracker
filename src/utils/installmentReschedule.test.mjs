@@ -144,5 +144,40 @@ console.log("angsuran baru tidak membawa kunci id");
     h.tambah.every((b) => ({ id: "dibuat-pemanggil", ...b }).id === "dibuat-pemanggil"), true);
 }
 
+// Regresi TELKOMSEL: pinjaman 1.887.000 untuk 6 bulan, tapi cuma 3 angsuran
+// yang tercatat. Menjumlahkan barisnya cuma dapat 943.500, dan membaginya 6
+// menghasilkan 157.250 -- separuh dari cicilan yang sebenarnya. Total tersimpan
+// harus menang atas jumlah baris.
+console.log("total tersimpan dipakai, bukan jumlah baris yang ada");
+{
+  const tigaDariEnam = [
+    { id: "t1", date: "2027-01-14", title: "TELKOMSEL ke 1", amount: 314500, installmentTotalLoan: 1887000 },
+    { id: "t2", date: "2027-02-14", title: "TELKOMSEL ke 2", amount: 314500 },
+    { id: "t3", date: "2027-03-14", title: "TELKOMSEL ke 3", amount: 314500 },
+  ];
+  const h = jadwalUlangCicilan(tigaDariEnam, 6, "TELKOMSEL", { totalPinjaman: 1887000 });
+  cek("total pakai angka tersimpan", h.total, 1887000);
+  cek("cicilan bulanannya tidak mengecil", h.perBulan, 314500);
+  cek("tiga angsuran baru dibuat", h.tambah.length, 3);
+  cek("angsuran lama nominalnya tidak berubah",
+    h.ubah.every((u) => u.patch.amount === 314500), true);
+  cek("angsuran ke-4 April", h.tambah[0].date, "2027-04-14");
+  cek("angsuran ke-6 Juni", h.tambah[2].date, "2027-06-14");
+  const semua = h.ubah.map((u) => u.patch.amount).concat(h.tambah.map((t) => t.amount));
+  cek("JUMLAH JADI 1.887.000", semua.reduce((a, b) => a + b, 0), 1887000);
+}
+
+console.log("tanpa total tersimpan, jumlah baris tetap dipakai");
+{
+  const h = jadwalUlangCicilan(
+    [{ id: "x1", date: "2027-01-14", title: "A ke 1", amount: 300000 },
+     { id: "x2", date: "2027-02-14", title: "A ke 2", amount: 300000 }],
+    4,
+    "A"
+  );
+  cek("total dari jumlah baris", h.total, 600000);
+  cek("dibagi empat", h.perBulan, 150000);
+}
+
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

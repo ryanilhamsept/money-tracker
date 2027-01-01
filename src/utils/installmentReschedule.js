@@ -73,10 +73,15 @@ export const jadwalUlangCicilan = (
       // Baris baru meniru baris pertama: kategori, sumber dana, jam, dan
       // penanda kartunya harus sama, kalau tidak angsuran tambahan keluar
       // dari kartu yang sama atau hilang dari laporan.
+      // `id` sengaja tidak disebut sama sekali. Menulis `id: undefined` tetap
+      // membuat kunci `id` ada di objeknya, dan kunci itu menimpa id yang
+      // dibuat pemanggil -- angsuran barunya terkirim tanpa id dan ditolak
+      // server. Pemanggil yang memberi id-nya.
+      const dasar = { ...awal };
+      delete dasar.id;
       tambah.push({
-        ...awal,
+        ...dasar,
         ...isi,
-        id: undefined,
         paidAt: null,
         installmentTotalLoan: 0,
       });

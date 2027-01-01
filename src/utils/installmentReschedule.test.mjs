@@ -125,5 +125,24 @@ console.log("tanpa opsi, perilaku lama tidak berubah");
     Object.prototype.hasOwnProperty.call(h.ubah[0].patch, "installmentTotalLoan"), false);
 }
 
+// Regresi: angsuran baru pernah dikirim membawa kunci `id` bernilai undefined.
+// Kunci itu menimpa id yang dibuat pemanggil lewat spread, jadi barisnya sampai
+// ke server tanpa id dan ditolak "null value in column id" -- lalu nyangkut
+// selamanya di antrean offline sambil tampil seolah sudah tersimpan.
+console.log("angsuran baru tidak membawa kunci id");
+{
+  const h = jadwalUlangCicilan(
+    [{ id: "lama-1", date: "2027-01-14", title: "TELKOMSEL ke 1", amount: 314500 }],
+    3,
+    "TELKOMSEL"
+  );
+  cek("dua angsuran baru dibuat", h.tambah.length, 2);
+  cek("tidak ada kunci id sama sekali",
+    h.tambah.every((b) => !Object.prototype.hasOwnProperty.call(b, "id")), true);
+  // Bukan cuma soal nilainya undefined: kunci yang ada tetap menimpa lewat spread.
+  cek("id pemanggil tidak tertimpa",
+    h.tambah.every((b) => ({ id: "dibuat-pemanggil", ...b }).id === "dibuat-pemanggil"), true);
+}
+
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

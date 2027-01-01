@@ -28,6 +28,17 @@ module.exports = function transactionRoutes(pool) {
         // transaction at the database; the empty string is the honest value
         // and the column accepts it.
 
+        // Tanpa id, INSERT-nya melanggar not-null dan balas 500 -- klien
+        // menganggapnya gangguan sementara lalu mencobanya lagi selamanya.
+        // 400 menyatakan permintaannya memang salah dan tidak akan berhasil.
+        if (!String(t.id || "").trim()) {
+            return res.status(400).json({
+                success: false,
+                code: "MISSING_ID",
+                error: "Transaksi dikirim tanpa id.",
+            });
+        }
+
         // Content-level duplicate check, distinct from the id-level upsert
         // below: a second row with a different id but the same date, title
         // and amount is almost always the same purchase entered twice (or
@@ -112,7 +123,20 @@ module.exports = function transactionRoutes(pool) {
              RETURNING *`,
             [t.id, t.date, t.time || null, t.title, t.category, Number(t.amount), t.source, t.danaDipakai || "", t.type, t.installmentTotalLoan ?? null, req.userId]
         );
-        console.log("✅ UPDATE success:", rows[0]?.id);
+
+        // Tanpa pemeriksaan ini, UPDATE yang tidak mengenai baris apa pun
+        // (id salah, atau baris milik user lain) bikin mapFromDB(undefined)
+        // dilempar sebagai 500 -- klien cuma melihat "gagal" tanpa sebab.
+        // DELETE sudah memeriksa hal yang sama; PUT ketinggalan.
+        if (rows.length === 0) {
+            return res.status(404).json({
+                success: false,
+                code: "NOT_FOUND",
+                error: "Transaksi tidak ditemukan di database.",
+            });
+        }
+
+        console.log("✅ UPDATE success:", rows[0].id);
 
         mirrorToGoogleSheet({
             action: "update",

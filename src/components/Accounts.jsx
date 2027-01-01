@@ -113,6 +113,10 @@ export default function Accounts({
     // Transaksi biasa yang lagi diubah jadi cicilan: { id, tenor }.
     const [converting, setConverting] = useState(null);
     const [isConvertBusy, setIsConvertBusy] = useState(false);
+    // Kenapa penjadwalan ulang terakhir berhenti. Sebelumnya kegagalan
+    // updateTransaction cuma jadi `false` yang diabaikan, jadi loop-nya
+    // lanjut dan hasilnya setengah jadi tanpa ada yang memberi tahu.
+    const [gagalJadwal, setGagalJadwal] = useState("");
 
     // Tanggal angsuran ke-1 kalau satu belanja diubah jadi cicilan.
     //
@@ -143,12 +147,20 @@ export default function Accounts({
         if (!rencana.valid) return;
 
         setIsConvertBusy(true);
+        setGagalJadwal("");
         try {
             for (const { id, patch } of rencana.ubah) {
-                await updateTransaction?.(id, patch);
+                if (!(await updateTransaction?.(id, patch))) {
+                    setGagalJadwal(`Gagal mengubah "${patch.title}". Tidak ada yang diubah lebih lanjut.`);
+                    return;
+                }
             }
             for (const baris of rencana.tambah) {
-                await addTransaction?.(baris);
+                const hasil = await addTransaction?.(baris);
+                if (hasil && hasil.ok === false) {
+                    setGagalJadwal(`Gagal menambah "${baris.title}" (${hasil.reason}).`);
+                    return;
+                }
             }
 
             const kartu = findCreditCardForSource(accounts, t.source);
@@ -198,18 +210,34 @@ export default function Accounts({
         if (!rencana.valid) return;
 
         setIsRenamingBusy(true);
+        setGagalJadwal("");
         try {
             // Urutannya disengaja: ubah dulu, lalu tambah, baru hapus. Kalau
             // menghapus duluan dan langkah berikutnya gagal, angsuran yang
             // sudah terhapus tidak bisa dikembalikan.
+            //
+            // Setiap langkah diperiksa dan berhenti di kegagalan pertama.
+            // Melanjutkan sesudah satu langkah gagal menghasilkan cicilan
+            // setengah jadi -- sebagian angsuran pakai nominal baru, sebagian
+            // nominal lama -- dan tidak ada yang membetulkannya sendiri.
             for (const { id, patch } of rencana.ubah) {
-                await updateTransaction?.(id, patch);
+                if (!(await updateTransaction?.(id, patch))) {
+                    setGagalJadwal(`Gagal mengubah "${patch.title}". Tidak ada yang diubah lebih lanjut.`);
+                    return;
+                }
             }
             for (const baris of rencana.tambah) {
-                await addTransaction?.(baris);
+                const hasil = await addTransaction?.(baris);
+                if (hasil && hasil.ok === false) {
+                    setGagalJadwal(`Gagal menambah "${baris.title}" (${hasil.reason}).`);
+                    return;
+                }
             }
             for (const id of rencana.hapus) {
-                await deleteTransaction?.(id);
+                if (!(await deleteTransaction?.(id))) {
+                    setGagalJadwal("Gagal menghapus angsuran sisa. Cek lagi daftarnya.");
+                    return;
+                }
             }
 
             if (installment) {
@@ -1089,6 +1117,12 @@ export default function Accounts({
                                                     <X className="h-3.5 w-3.5" />
                                                 </button>
                                             </div>
+                                        )}
+
+                                        {renamingGroup?.key === title && gagalJadwal && (
+                                            <p className="mt-1 px-1 text-[11px] font-bold text-rose-500">
+                                                {gagalJadwal}
+                                            </p>
                                         )}
 
                                         {/* Pratinjau nominal baru sebelum disimpan. Mengubah tenor

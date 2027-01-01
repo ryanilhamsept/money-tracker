@@ -29,7 +29,18 @@ const readPendingAdds = (userId) => {
     try {
         const raw = window.localStorage.getItem(getStorageKey(userId));
         const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
+        if (!Array.isArray(parsed)) return [];
+
+        // Baris tanpa id tidak akan pernah bisa disimpan -- server menolaknya
+        // dengan "null value in column id" dan antreannya mencobanya lagi
+        // selamanya sambil menampilkannya seolah tersimpan. Dibuang saat dibaca.
+        const dipakai = parsed.filter((t) => String(t?.id || "").trim());
+        if (dipakai.length !== parsed.length) {
+            console.warn(
+                `Membuang ${parsed.length - dipakai.length} transaksi tertunda tanpa id.`
+            );
+        }
+        return dipakai;
     } catch (error) {
         console.error("FAILED TO READ PENDING TRANSACTIONS:", error);
         return [];
@@ -333,8 +344,15 @@ export const useTransactions = ({
             : 0;
 
         const newTransaction = {
-            id: crypto.randomUUID(),
             ...form,
+            // `id` HARUS ditulis sesudah `...form`. Waktu ditulis sebelumnya,
+            // pemanggil yang mengirim `{ id: undefined }` -- seperti
+            // jadwalUlangCicilan untuk angsuran baru -- menimpa UUID yang baru
+            // dibuat dengan undefined. JSON.stringify membuang kunci yang
+            // undefined, jadi server menerima baris tanpa id dan menolaknya
+            // dengan "null value in column id". Barisnya lalu nyangkut selamanya
+            // di antrean offline sambil tetap tampil di layar seolah tersimpan.
+            id: form.id || crypto.randomUUID(),
             title: form.title.trim(),
             amount,
             date: normalizeDate(form.date),

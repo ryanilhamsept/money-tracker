@@ -1054,18 +1054,26 @@ export default function Accounts({
                                                             setRenamingGroup({
                                                                 key: title,
                                                                 value: title,
-                                                                // Tenornya dihitung dari SELURUH angsuran
+                                                                // Tenor rencananya lebih dipercaya daripada
+                                                                // jumlah barisnya. Kalau sebagian angsuran
+                                                                // belum tercatat, jumlah baris lebih pendek
+                                                                // dari tenor yang sebenarnya -- CROCS tenor 3
+                                                                // cuma punya 1 baris, dan mengisi kotaknya
+                                                                // dengan 1 justru mengunci keadaan rusaknya.
+                                                                //
+                                                                // Barisnya dihitung dari SELURUH angsuran
                                                                 // sejudul, bukan yang tampil di kartu --
                                                                 // kartu cuma menampilkan satu jendela
                                                                 // tagihan, jadi angsuran lama tidak
                                                                 // kelihatan dan tenornya akan terbaca
                                                                 // lebih pendek dari yang sebenarnya.
                                                                 tenor: String(
-                                                                    transactions.filter(
-                                                                        (t) =>
-                                                                            getInstallmentBaseTitle(t.title) ===
-                                                                            title
-                                                                    ).length
+                                                                    Number(installment?.remainingTerm) ||
+                                                                        transactions.filter(
+                                                                            (t) =>
+                                                                                getInstallmentBaseTitle(t.title) ===
+                                                                                title
+                                                                        ).length
                                                                 ),
                                                             })
                                                         }

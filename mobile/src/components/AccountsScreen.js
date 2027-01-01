@@ -35,7 +35,12 @@ const NET_WORTH_GROUPS = [
   { key: GROUP_DEBT, label: "Hutang & tagihan", fill: "#f59e0b" },
 ];
 import { findCreditCardForSource } from "../utils/accountBalance";
-import { getOutstandingWindowStart, getStatementDay } from "../utils/billingCycle";
+import {
+  getFirstInstallmentMonthOffset,
+  getOutstandingWindowStart,
+  getStatementDay,
+} from "../utils/billingCycle";
+import { addMonthsToDate } from "../utils/date";
 import { recomputeCardUsed, splitCardOutstanding } from "../utils/creditCardUsed";
 import { getInstallmentBaseTitle } from "../utils/installmentTitle";
 import { jadwalUlangCicilan } from "../utils/installmentReschedule";
@@ -60,7 +65,7 @@ const emptyNewAccount = {
   color: CARD_COLORS[0],
 };
 
-export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBalance, onUpdateFields, installments = [], onDeleteInstallment, transactions = [], onAddTransaction, onDeleteTransaction, onMarkPaid, onUpdateTransaction, onUpdateInstallment }) {
+export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBalance, onUpdateFields, installments = [], onAddInstallment, onDeleteInstallment, transactions = [], onAddTransaction, onDeleteTransaction, onMarkPaid, onUpdateTransaction, onUpdateInstallment }) {
   // Dulu nyentang satu kotak langsung nandai lunas satu baris, jadi melunasi
   // cicilan 6x berarti enam kali konfirmasi. Sekarang centangnya memilih dulu,
   // persis app web, dan pelunasannya dilakukan sekali buat semua yang dipilih.
@@ -92,6 +97,60 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
   // transaksi biasa karena itu melempar angsuran itu keluar dari grupnya.
   // Tombol ini mengubah nama dasarnya untuk seluruh angsuran sekaligus.
   const [renamingGroup, setRenamingGroup] = useState(null);
+  // Transaksi biasa yang lagi diubah jadi cicilan: { id, tenor }.
+  // Cerminan dari src/components/Accounts.jsx (web).
+  const [converting, setConverting] = useState(null);
+  const [isConvertBusy, setIsConvertBusy] = useState(false);
+
+  // Tanggal angsuran ke-1 kalau satu belanja diubah jadi cicilan. Bukan
+  // tanggal belanjanya: belanja pada/sesudah tanggal tutup buku baru masuk
+  // tagihan bulan berikutnya.
+  const tanggalAngsuranPertama = (t) => {
+    const kartu = findCreditCardForSource(accounts, t.source);
+    const hari = parseInt(String(t.date).split("-")[2], 10);
+    const geser = getFirstInstallmentMonthOffset(hari, getStatementDay(kartu));
+    return addMonthsToDate(t.date, geser);
+  };
+
+  const saveConvertToInstallment = async (t) => {
+    const tenor = Number(converting?.tenor) || 0;
+    if (tenor < 2 || isConvertBusy) return;
+
+    const rencana = jadwalUlangCicilan([t], tenor, getInstallmentBaseTitle(t.title), {
+      tanggalMulai: tanggalAngsuranPertama(t),
+      totalPinjaman: Number(t.amount) || 0,
+    });
+    if (!rencana.valid) return;
+
+    setIsConvertBusy(true);
+    try {
+      for (const { patch } of rencana.ubah) {
+        await onUpdateTransaction?.(patch);
+      }
+      for (const baris of rencana.tambah) {
+        await onAddTransaction?.(baris);
+      }
+
+      const kartu = findCreditCardForSource(accounts, t.source);
+      if (kartu && onAddInstallment) {
+        await onAddInstallment({
+          accountId: kartu.id,
+          transactionId: t.id,
+          name: getInstallmentBaseTitle(t.title),
+          provider: "",
+          totalLoan: rencana.total,
+          remainingBalance: rencana.total,
+          monthlyInstallment: rencana.perBulan,
+          remainingTerm: tenor,
+          dueDate: null,
+        });
+      }
+      setConverting(null);
+    } finally {
+      setIsConvertBusy(false);
+    }
+  };
+
   const [isRenamingBusy, setIsRenamingBusy] = useState(false);
 
   // Simpan perubahan satu grup cicilan: nama, tenor, atau dua-duanya.
@@ -932,7 +991,8 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
                 })}
 
                 {historyUngrouped.map((t) => (
-                    <View key={t.id} style={styles.historyGroupRow}>
+                  <View key={t.id}>
+                    <View style={styles.historyGroupRow}>
                         <Pressable
                             style={[
                                 styles.checkbox,
@@ -956,8 +1016,80 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
                             </View>
                             <Text style={styles.installmentName}>{formatCurrency(t.amount)}</Text>
                         </View>
-                        <View style={styles.historyActions} />
+                        <View style={styles.historyActions}>
+                            {onUpdateTransaction && onAddTransaction && (
+                                <Pressable
+                                    style={styles.installmentDelete}
+                                    onPress={() =>
+                                        setConverting(
+                                            converting?.id === t.id ? null : { id: t.id, tenor: "" }
+                                        )
+                                    }
+                                >
+                                    <Text style={styles.iconButtonText}>✎</Text>
+                                </Pressable>
+                            )}
+                        </View>
                     </View>
+
+                    {converting?.id === t.id && (() => {
+                        const tenor = Number(converting.tenor) || 0;
+                        const rencana = jadwalUlangCicilan([t], tenor, "x", {
+                            tanggalMulai: tanggalAngsuranPertama(t),
+                        });
+                        return (
+                            <>
+                                <View style={styles.groupRenameRow}>
+                                    <Text style={styles.convertLabel}>Jadikan cicilan</Text>
+                                    <TextInput
+                                        style={styles.groupTenorInput}
+                                        value={converting.tenor}
+                                        onChangeText={(v) =>
+                                            setConverting((prev) => ({
+                                                ...prev,
+                                                tenor: v.replace(/[^\d]/g, "").slice(0, 2),
+                                            }))
+                                        }
+                                        keyboardType="number-pad"
+                                        placeholder="bln"
+                                        placeholderTextColor="#94a3b8"
+                                        autoFocus
+                                    />
+                                    <Pressable
+                                        style={[
+                                            styles.groupRenameSave,
+                                            (isConvertBusy || tenor < 2) && styles.disabled,
+                                        ]}
+                                        disabled={isConvertBusy || tenor < 2}
+                                        onPress={() => saveConvertToInstallment(t)}
+                                    >
+                                        <Text style={styles.groupRenameSaveText}>
+                                            {isConvertBusy ? "..." : "Simpan"}
+                                        </Text>
+                                    </Pressable>
+                                    <Pressable
+                                        style={styles.bulkCancel}
+                                        onPress={() => setConverting(null)}
+                                    >
+                                        <Text style={styles.bulkCancelText}>✕</Text>
+                                    </Pressable>
+                                </View>
+                                <Text
+                                    style={tenor < 2 ? styles.groupRenameWarn : styles.groupRenameHint}
+                                >
+                                    {tenor < 2
+                                        ? "Isi jumlah bulannya, minimal 2."
+                                        : `${formatCurrency(t.amount)} dipecah jadi ${tenor} angsuran ` +
+                                          `${formatCurrency(rencana.perBulan)}` +
+                                          (rencana.terakhir !== rencana.perBulan
+                                              ? ` (terakhir ${formatCurrency(rencana.terakhir)})`
+                                              : "") +
+                                          `, mulai ${tanggalAngsuranPertama(t)}.`}
+                                </Text>
+                            </>
+                        );
+                    })()}
+                  </View>
                 ))}
             </View>
         )}
@@ -1459,6 +1591,7 @@ const styles = StyleSheet.create({
   groupRenameInput: { backgroundColor: "#083c5a", borderColor: "rgba(244,114,182,0.22)", borderRadius: 12, borderWidth: 1, color: "#e8f3fb", flex: 1, fontSize: 12, fontWeight: "700", paddingHorizontal: 10, paddingVertical: 7 },
   groupRenameSave: { backgroundColor: "#0ea5e9", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   groupRenameSaveText: { color: "#ffffff", fontSize: 12, fontWeight: "800" },
+  convertLabel: { flex: 1, color: "#9cbed4", fontSize: 12, fontWeight: "800" },
   groupTenorInput: {
     width: 48,
     borderWidth: 1,

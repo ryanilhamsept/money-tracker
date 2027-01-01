@@ -18,7 +18,23 @@
 import { addMonthsToDate } from "./date.js";
 import { formatInstallmentTitle } from "./installmentTitle.js";
 
-export const jadwalUlangCicilan = (angsuran = [], tenorBaru = 0, namaBaru = "") => {
+// Opsi:
+//   tanggalMulai    -- geser angsuran ke-1 ke tanggal ini. Dipakai waktu
+//                      MENGUBAH transaksi biasa jadi cicilan: belanja pada/
+//                      sesudah tanggal tutup buku baru ditagih bulan depan,
+//                      jadi angsuran pertamanya tidak boleh jatuh di tanggal
+//                      belanjanya. Untuk grup yang sudah jadi cicilan, jangan
+//                      diisi -- tanggal angsuran pertamanya sudah benar.
+//   totalPinjaman   -- tulis ke installmentTotalLoan di angsuran ke-1. Juga
+//                      khusus konversi; untuk grup yang sudah ada, angka itu
+//                      sudah tersimpan dan menimpanya bisa mengecilkan total
+//                      yang ditampilkan kartu.
+export const jadwalUlangCicilan = (
+  angsuran = [],
+  tenorBaru = 0,
+  namaBaru = "",
+  { tanggalMulai = "", totalPinjaman = null } = {}
+) => {
   const tenor = Math.floor(Number(tenorBaru) || 0);
   const urut = [...angsuran].sort((a, b) =>
     String(a.date || "").localeCompare(String(b.date || ""))
@@ -35,6 +51,7 @@ export const jadwalUlangCicilan = (angsuran = [], tenorBaru = 0, namaBaru = "") 
 
   const awal = urut[0];
   const nama = String(namaBaru || "").trim();
+  const mulai = String(tanggalMulai || "").trim() || awal.date;
 
   const ubah = [];
   const tambah = [];
@@ -45,11 +62,13 @@ export const jadwalUlangCicilan = (angsuran = [], tenorBaru = 0, namaBaru = "") 
     const isi = {
       title: formatInstallmentTitle(nama, i + 1),
       amount: nominal,
-      date: addMonthsToDate(awal.date, i),
+      date: addMonthsToDate(mulai, i),
     };
 
     if (i < urut.length) {
-      ubah.push({ id: urut[i].id, patch: { ...urut[i], ...isi } });
+      const patch = { ...urut[i], ...isi };
+      if (totalPinjaman != null) patch.installmentTotalLoan = i === 0 ? totalPinjaman : 0;
+      ubah.push({ id: urut[i].id, patch });
     } else {
       // Baris baru meniru baris pertama: kategori, sumber dana, jam, dan
       // penanda kartunya harus sama, kalau tidak angsuran tambahan keluar

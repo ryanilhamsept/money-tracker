@@ -1299,6 +1299,7 @@ export default function App() {
           onUpdateBalance={handleUpdateAccountBalance}
           onUpdateFields={handleUpdateAccountFields}
           installments={installments}
+          onAddInstallment={addInstallment}
           onDeleteInstallment={handleDeleteInstallment}
           transactions={transactions}
           onAddTransaction={addTransaction}

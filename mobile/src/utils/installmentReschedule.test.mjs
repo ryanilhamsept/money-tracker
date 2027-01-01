@@ -90,5 +90,40 @@ console.log("masukan tidak masuk akal");
   cek("tenor pecahan dibulatkan ke bawah", jadwalUlangCicilan(tiga, 6.9, "X").ubah.length, 3);
 }
 
+console.log("ubah transaksi biasa jadi cicilan");
+{
+  // Satu baris belanja Rp 799.000 tanggal 27 Des, kartu tutup buku 13 -- jadi
+  // angsuran pertamanya Januari, bukan Desember. Pemanggil yang menghitung
+  // pergeserannya dan menyerahkannya lewat tanggalMulai.
+  const satu = [{
+    id: "c1", title: "CROCS SMRCN BKS CX1I", amount: 799000, date: "2026-12-27",
+    time: "16:27", source: "Credit Card - BCA", danaDipakai: "Spend CC",
+    category: "Shopping", paidAt: null,
+  }];
+  const h = jadwalUlangCicilan(satu, 6, "CROCS SMRCN BKS CX1I", {
+    tanggalMulai: "2027-01-27", totalPinjaman: 799000,
+  });
+  const semua = [...h.ubah.map((x) => x.patch.amount), ...h.tambah.map((x) => x.amount)];
+
+  cek("1 baris diubah, 5 ditambah", [h.ubah.length, h.tambah.length], [1, 5]);
+  cek("angsuran ke-1 geser ke Januari", h.ubah[0].patch.date, "2027-01-27");
+  cek("angsuran terakhir Juni", h.tambah[4].date, "2027-06-27");
+  cek("JUMLAH TETAP 799.000", semua.reduce((a, b) => a + b, 0), 799000);
+  cek("sisa pembagian di angsuran terakhir", semua[5], 799000 - 133166 * 5);
+  cek("total pinjaman ditulis di angsuran ke-1",
+    h.ubah[0].patch.installmentTotalLoan, 799000);
+  cek("angsuran lain tidak ikut bawa total pinjaman",
+    h.tambah.every((x) => x.installmentTotalLoan === 0), true);
+  cek("kartunya tetap sama", h.tambah[0].source, "Credit Card - BCA");
+}
+
+console.log("tanpa opsi, perilaku lama tidak berubah");
+{
+  const h = jadwalUlangCicilan(tiga, 6, "TELKOMSEL");
+  cek("tanggal ke-1 tetap tanggal asli", h.ubah[0].patch.date, "2026-12-10");
+  cek("installmentTotalLoan tidak disentuh",
+    Object.prototype.hasOwnProperty.call(h.ubah[0].patch, "installmentTotalLoan"), false);
+}
+
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

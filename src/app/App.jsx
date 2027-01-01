@@ -450,6 +450,7 @@ export default function App() {
                         updateStartingBalance={updateStartingBalance}
                         updateAccountFields={updateAccountFields}
                         installments={installments}
+                        addInstallment={addInstallment}
                         deleteInstallment={handleDeleteInstallment}
                         transactions={transactions}
                         addTransaction={addTransaction}

@@ -18,11 +18,15 @@ import {
 import { payCreditCard } from "../services/api";
 import { formatCurrency, formatThousands, parseAmount } from "../utils/currency";
 import { findCreditCardForSource } from "../utils/accountBalance";
-import { getOutstandingWindowStart, getStatementDay } from "../utils/billingCycle";
+import {
+    getFirstInstallmentMonthOffset,
+    getOutstandingWindowStart,
+    getStatementDay,
+} from "../utils/billingCycle";
 import { recomputeCardUsed, splitCardOutstanding } from "../utils/creditCardUsed";
 import { getInstallmentBaseTitle } from "../utils/installmentTitle";
 import { jadwalUlangCicilan } from "../utils/installmentReschedule";
-import { formatMonthLabel } from "../utils/date";
+import { addMonthsToDate, formatMonthLabel } from "../utils/date";
 import {
     summariseNetWorth,
     getNetWorthHistory,
@@ -53,6 +57,7 @@ export default function Accounts({
     updateStartingBalance,
     updateAccountFields,
     installments = [],
+    addInstallment,
     deleteInstallment,
     transactions = [],
     addTransaction,
@@ -105,6 +110,67 @@ export default function Accounts({
     // Tombol ini mengubah nama dasarnya untuk seluruh angsuran sekaligus,
     // plus nama rencana cicilannya, jadi grupnya tetap utuh.
     const [renamingGroup, setRenamingGroup] = useState(null);
+    // Transaksi biasa yang lagi diubah jadi cicilan: { id, tenor }.
+    const [converting, setConverting] = useState(null);
+    const [isConvertBusy, setIsConvertBusy] = useState(false);
+
+    // Tanggal angsuran ke-1 kalau satu belanja diubah jadi cicilan.
+    //
+    // Bukan tanggal belanjanya: kartu tutup buku tiap tanggal tertentu, dan
+    // belanja pada/sesudah tanggal itu baru masuk tagihan bulan berikutnya.
+    // Belanja 27 Des di kartu yang tutup buku tgl 13 berarti angsuran
+    // pertamanya Januari.
+    const tanggalAngsuranPertama = (t) => {
+        const kartu = findCreditCardForSource(accounts, t.source);
+        const hari = parseInt(String(t.date).split("-")[2], 10);
+        const geser = getFirstInstallmentMonthOffset(hari, getStatementDay(kartu));
+        return addMonthsToDate(t.date, geser);
+    };
+
+    // Ubah satu transaksi biasa jadi grup cicilan.
+    //
+    // Sama seperti saveGroupRename, semuanya lewat jalur app supaya limit
+    // kartu ikut bergerak. Record rencana cicilannya juga dibuat -- tanpa itu
+    // grupnya muncul tanpa tombol hapus dan tanpa keterangan total pinjaman.
+    const saveConvertToInstallment = async (t) => {
+        const tenor = Number(converting?.tenor) || 0;
+        if (tenor < 2 || isConvertBusy) return;
+
+        const rencana = jadwalUlangCicilan([t], tenor, getInstallmentBaseTitle(t.title), {
+            tanggalMulai: tanggalAngsuranPertama(t),
+            totalPinjaman: Number(t.amount) || 0,
+        });
+        if (!rencana.valid) return;
+
+        setIsConvertBusy(true);
+        try {
+            for (const { id, patch } of rencana.ubah) {
+                await updateTransaction?.(id, patch);
+            }
+            for (const baris of rencana.tambah) {
+                await addTransaction?.(baris);
+            }
+
+            const kartu = findCreditCardForSource(accounts, t.source);
+            if (kartu && addInstallment) {
+                await addInstallment({
+                    accountId: kartu.id,
+                    transactionId: t.id,
+                    name: getInstallmentBaseTitle(t.title),
+                    provider: "",
+                    totalLoan: rencana.total,
+                    remainingBalance: rencana.total,
+                    monthlyInstallment: rencana.perBulan,
+                    remainingTerm: tenor,
+                    dueDate: null,
+                });
+            }
+            setConverting(null);
+        } finally {
+            setIsConvertBusy(false);
+        }
+    };
+
     const [isRenamingBusy, setIsRenamingBusy] = useState(false);
 
     // Simpan perubahan satu grup cicilan: nama, tenor, atau dua-duanya.
@@ -1110,7 +1176,8 @@ export default function Accounts({
                                 Kolom aksinya memang kosong di sini; yang penting tepinya
                                 sejajar. */}
                             {ungrouped.map((t) => (
-                                <div key={t.id} className="flex items-center gap-1">
+                                <div key={t.id}>
+                                  <div className="flex items-center gap-1">
                                     <input
                                         type="checkbox"
                                         title="Tandai sudah dibayar"
@@ -1132,7 +1199,87 @@ export default function Accounts({
                                             {formatCurrency(t.amount)}
                                         </p>
                                     </div>
-                                    <div className="w-[60px] shrink-0" />
+                                    {/* Lebarnya dipatok sama dengan baris grup cicilan
+                                        supaya semua baris berakhir di garis yang sama. */}
+                                    <div className="flex w-[60px] shrink-0 items-center justify-end gap-1">
+                                        {updateTransaction && addTransaction && (
+                                            <button
+                                                onClick={() =>
+                                                    setConverting(
+                                                        converting?.id === t.id
+                                                            ? null
+                                                            : { id: t.id, tenor: "" }
+                                                    )
+                                                }
+                                                title="Jadikan cicilan"
+                                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition"
+                                            >
+                                                <Pencil className="h-3.5 w-3.5" />
+                                            </button>
+                                        )}
+                                    </div>
+                                  </div>
+
+                                  {converting?.id === t.id && (() => {
+                                      const tenor = Number(converting.tenor) || 0;
+                                      const rencana = jadwalUlangCicilan([t], tenor, "x", {
+                                          tanggalMulai: tanggalAngsuranPertama(t),
+                                      });
+                                      return (
+                                          <>
+                                              <div className="mt-1 flex items-center gap-1 rounded-xl border border-sky-500/30 bg-sky-500/10 p-2">
+                                                  <span className="flex-1 truncate px-1 text-xs font-bold text-slate-600">
+                                                      Jadikan cicilan berapa bulan?
+                                                  </span>
+                                                  <input
+                                                      value={converting.tenor}
+                                                      onChange={(e) =>
+                                                          setConverting((prev) => ({
+                                                              ...prev,
+                                                              tenor: e.target.value
+                                                                  .replace(/[^\d]/g, "")
+                                                                  .slice(0, 2),
+                                                          }))
+                                                      }
+                                                      autoFocus
+                                                      inputMode="numeric"
+                                                      placeholder="bln"
+                                                      className="w-12 shrink-0 rounded-lg border border-sky-500/30 bg-surface px-2 py-1.5 text-center text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-sky-500/30"
+                                                  />
+                                                  <button
+                                                      type="button"
+                                                      disabled={isConvertBusy || tenor < 2}
+                                                      onClick={() => void saveConvertToInstallment(t)}
+                                                      className="inline-flex h-7 shrink-0 items-center rounded-lg bg-sky-600 px-2.5 text-xs font-bold text-white hover:bg-sky-700 transition disabled:opacity-50"
+                                                  >
+                                                      {isConvertBusy ? "..." : "Simpan"}
+                                                  </button>
+                                                  <button
+                                                      type="button"
+                                                      onClick={() => setConverting(null)}
+                                                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky-500/30 bg-surface text-slate-400 hover:bg-sky-500/15 transition"
+                                                  >
+                                                      <X className="h-3.5 w-3.5" />
+                                                  </button>
+                                              </div>
+                                              <p className="mt-1 px-1 text-[11px] font-medium text-slate-500">
+                                                  {tenor < 2 ? (
+                                                      "Isi jumlah bulannya, minimal 2."
+                                                  ) : (
+                                                      <>
+                                                          {formatCurrency(t.amount)} dipecah jadi{" "}
+                                                          <b>{tenor}</b> angsuran{" "}
+                                                          <b>{formatCurrency(rencana.perBulan)}</b>
+                                                          {rencana.terakhir !== rencana.perBulan
+                                                              ? ` (terakhir ${formatCurrency(rencana.terakhir)})`
+                                                              : ""}
+                                                          , mulai {tanggalAngsuranPertama(t)}.
+                                                      </>
+                                                  )}
+                                              </p>
+                                          </>
+                                      );
+                                  })()}
                                 </div>
                             ))}
                         </div>

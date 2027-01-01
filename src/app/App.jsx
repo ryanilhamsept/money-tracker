@@ -452,6 +452,7 @@ export default function App() {
                         installments={installments}
                         deleteInstallment={handleDeleteInstallment}
                         transactions={transactions}
+                        addTransaction={addTransaction}
                         deleteTransaction={handleDeleteTransaction}
                         markTransactionPaid={markTransactionPaid}
                         updateTransaction={updateTransaction}

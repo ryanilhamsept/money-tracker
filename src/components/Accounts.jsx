@@ -20,10 +20,8 @@ import { formatCurrency, formatThousands, parseAmount } from "../utils/currency"
 import { findCreditCardForSource } from "../utils/accountBalance";
 import { getOutstandingWindowStart, getStatementDay } from "../utils/billingCycle";
 import { recomputeCardUsed, splitCardOutstanding } from "../utils/creditCardUsed";
-import {
-    getInstallmentBaseTitle,
-    formatInstallmentTitle,
-} from "../utils/installmentTitle";
+import { getInstallmentBaseTitle } from "../utils/installmentTitle";
+import { jadwalUlangCicilan } from "../utils/installmentReschedule";
 import { formatMonthLabel } from "../utils/date";
 import {
     summariseNetWorth,
@@ -57,6 +55,7 @@ export default function Accounts({
     installments = [],
     deleteInstallment,
     transactions = [],
+    addTransaction,
     deleteTransaction,
     markTransactionPaid,
     updateTransaction,
@@ -108,6 +107,12 @@ export default function Accounts({
     const [renamingGroup, setRenamingGroup] = useState(null);
     const [isRenamingBusy, setIsRenamingBusy] = useState(false);
 
+    // Simpan perubahan satu grup cicilan: nama, tenor, atau dua-duanya.
+    //
+    // Semua eksekusinya lewat addTransaction/updateTransaction/deleteTransaction
+    // -- BUKAN tulis langsung ke database. Tiga fungsi itu yang menggerakkan
+    // limit kartu; melewatinya bikin angka kartu meleset dan tidak ada yang
+    // membetulkannya sendiri.
     const saveGroupRename = async (baseTitle, installment) => {
         const nextBase = String(renamingGroup?.value || "").trim();
         if (!nextBase || isRenamingBusy) return;
@@ -120,19 +125,32 @@ export default function Accounts({
         const semuaAngsuran = transactions
             .filter((t) => getInstallmentBaseTitle(t.title) === baseTitle)
             .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        if (!semuaAngsuran.length) return;
+
+        const tenorBaru = Number(renamingGroup?.tenor) || semuaAngsuran.length;
+        const rencana = jadwalUlangCicilan(semuaAngsuran, tenorBaru, nextBase);
+        if (!rencana.valid) return;
 
         setIsRenamingBusy(true);
         try {
-            for (const child of semuaAngsuran) {
-                const urutan = String(child.title).match(/\s+ke\s+(\d+)\s*$/i);
-                const nomor = urutan ? urutan[1] : semuaAngsuran.indexOf(child) + 1;
-                await updateTransaction?.(child.id, {
-                    ...child,
-                    title: formatInstallmentTitle(nextBase, nomor),
-                });
+            // Urutannya disengaja: ubah dulu, lalu tambah, baru hapus. Kalau
+            // menghapus duluan dan langkah berikutnya gagal, angsuran yang
+            // sudah terhapus tidak bisa dikembalikan.
+            for (const { id, patch } of rencana.ubah) {
+                await updateTransaction?.(id, patch);
             }
+            for (const baris of rencana.tambah) {
+                await addTransaction?.(baris);
+            }
+            for (const id of rencana.hapus) {
+                await deleteTransaction?.(id);
+            }
+
             if (installment) {
-                await updateInstallment?.(installment.id, { name: nextBase });
+                await updateInstallment?.(installment.id, {
+                    name: nextBase,
+                    remainingTerm: tenorBaru,
+                });
             }
             setRenamingGroup(null);
         } finally {
@@ -924,9 +942,25 @@ export default function Accounts({
                                                 {updateTransaction && (
                                                     <button
                                                         onClick={() =>
-                                                            setRenamingGroup({ key: title, value: title })
+                                                            setRenamingGroup({
+                                                                key: title,
+                                                                value: title,
+                                                                // Tenornya dihitung dari SELURUH angsuran
+                                                                // sejudul, bukan yang tampil di kartu --
+                                                                // kartu cuma menampilkan satu jendela
+                                                                // tagihan, jadi angsuran lama tidak
+                                                                // kelihatan dan tenornya akan terbaca
+                                                                // lebih pendek dari yang sebenarnya.
+                                                                tenor: String(
+                                                                    transactions.filter(
+                                                                        (t) =>
+                                                                            getInstallmentBaseTitle(t.title) ===
+                                                                            title
+                                                                    ).length
+                                                                ),
+                                                            })
                                                         }
-                                                        title="Ubah nama cicilan"
+                                                        title="Ubah nama atau tenor cicilan"
                                                         className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition"
                                                     >
                                                         <Pencil className="h-3.5 w-3.5" />
@@ -958,6 +992,21 @@ export default function Accounts({
                                                     placeholder="Nama cicilan"
                                                     className="min-w-0 flex-1 rounded-lg border border-sky-500/30 bg-surface px-2 py-1.5 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-sky-500/30"
                                                 />
+                                                <input
+                                                    value={renamingGroup.tenor ?? ""}
+                                                    onChange={(e) =>
+                                                        setRenamingGroup((prev) => ({
+                                                            ...prev,
+                                                            tenor: e.target.value
+                                                                .replace(/[^\d]/g, "")
+                                                                .slice(0, 2),
+                                                        }))
+                                                    }
+                                                    inputMode="numeric"
+                                                    placeholder="bln"
+                                                    title="Tenor (jumlah bulan)"
+                                                    className="w-12 shrink-0 rounded-lg border border-sky-500/30 bg-surface px-2 py-1.5 text-center text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-sky-500/30"
+                                                />
                                                 <button
                                                     type="button"
                                                     disabled={isRenamingBusy}
@@ -976,12 +1025,45 @@ export default function Accounts({
                                             </div>
                                         )}
 
-                                        {renamingGroup?.key === title && (
-                                            <p className="mt-1 px-1 text-[11px] font-medium text-slate-500">
-                                                Semua {children.length} angsuran ikut berubah jadi
-                                                "{(renamingGroup.value || "nama").trim()} ke 1", "ke 2", dst.
-                                            </p>
-                                        )}
+                                        {/* Pratinjau nominal baru sebelum disimpan. Mengubah tenor
+                                            berarti membagi ulang total yang sama, dan orang perlu
+                                            melihat angka per bulannya dulu -- bukan setelahnya. */}
+                                        {renamingGroup?.key === title && (() => {
+                                            const semua = transactions.filter(
+                                                (t) => getInstallmentBaseTitle(t.title) === title
+                                            );
+                                            const rencana = jadwalUlangCicilan(
+                                                semua,
+                                                Number(renamingGroup.tenor) || 0,
+                                                renamingGroup.value || title
+                                            );
+                                            const nama = (renamingGroup.value || "nama").trim();
+
+                                            if (!rencana.valid) {
+                                                return (
+                                                    <p className="mt-1 px-1 text-[11px] font-bold text-rose-500">
+                                                        Isi tenornya dulu (minimal 1 bulan).
+                                                    </p>
+                                                );
+                                            }
+
+                                            const tenor = rencana.ubah.length + rencana.tambah.length;
+                                            return (
+                                                <p className="mt-1 px-1 text-[11px] font-medium text-slate-500">
+                                                    {semua.length} angsuran jadi <b>{tenor}</b>:{" "}
+                                                    "{nama} ke 1" … "{nama} ke {tenor}".
+                                                    {" "}Total {formatCurrency(rencana.total)} tetap, per bulan jadi{" "}
+                                                    <b>{formatCurrency(rencana.perBulan)}</b>
+                                                    {rencana.terakhir !== rencana.perBulan
+                                                        ? ` (terakhir ${formatCurrency(rencana.terakhir)})`
+                                                        : ""}
+                                                    .
+                                                    {rencana.hapus.length
+                                                        ? ` ${rencana.hapus.length} angsuran terakhir dihapus.`
+                                                        : ""}
+                                                </p>
+                                            );
+                                        })()}
 
                                         {isExpanded && (
                                             <div className="mt-1 ml-4 space-y-1 border-l-2 border-slate-200 pl-3">

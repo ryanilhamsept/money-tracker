@@ -37,10 +37,8 @@ const NET_WORTH_GROUPS = [
 import { findCreditCardForSource } from "../utils/accountBalance";
 import { getOutstandingWindowStart, getStatementDay } from "../utils/billingCycle";
 import { recomputeCardUsed, splitCardOutstanding } from "../utils/creditCardUsed";
-import {
-  getInstallmentBaseTitle,
-  formatInstallmentTitle,
-} from "../utils/installmentTitle";
+import { getInstallmentBaseTitle } from "../utils/installmentTitle";
+import { jadwalUlangCicilan } from "../utils/installmentReschedule";
 import Dropdown from "./Dropdown";
 import { colors } from "../theme";
 
@@ -62,7 +60,7 @@ const emptyNewAccount = {
   color: CARD_COLORS[0],
 };
 
-export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBalance, onUpdateFields, installments = [], onDeleteInstallment, transactions = [], onDeleteTransaction, onMarkPaid, onUpdateTransaction, onUpdateInstallment }) {
+export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBalance, onUpdateFields, installments = [], onDeleteInstallment, transactions = [], onAddTransaction, onDeleteTransaction, onMarkPaid, onUpdateTransaction, onUpdateInstallment }) {
   // Dulu nyentang satu kotak langsung nandai lunas satu baris, jadi melunasi
   // cicilan 6x berarti enam kali konfirmasi. Sekarang centangnya memilih dulu,
   // persis app web, dan pelunasannya dilakukan sekali buat semua yang dipilih.
@@ -96,6 +94,12 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
   const [renamingGroup, setRenamingGroup] = useState(null);
   const [isRenamingBusy, setIsRenamingBusy] = useState(false);
 
+  // Simpan perubahan satu grup cicilan: nama, tenor, atau dua-duanya.
+  // Cerminan dari saveGroupRename di src/components/Accounts.jsx (web).
+  //
+  // Semua eksekusinya lewat onAddTransaction/onUpdateTransaction/
+  // onDeleteTransaction -- BUKAN tulis langsung ke database. Tiga fungsi itu
+  // yang menggerakkan limit kartu; melewatinya bikin angka kartu meleset.
   const saveGroupRename = async (baseTitle, installment) => {
     const nextBase = String(renamingGroup?.value || "").trim();
     if (!nextBase || isRenamingBusy) return;
@@ -108,19 +112,33 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
     const semuaAngsuran = transactions
       .filter((t) => getInstallmentBaseTitle(t.title) === baseTitle)
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    if (!semuaAngsuran.length) return;
+
+    const tenorBaru = Number(renamingGroup?.tenor) || semuaAngsuran.length;
+    const rencana = jadwalUlangCicilan(semuaAngsuran, tenorBaru, nextBase);
+    if (!rencana.valid) return;
 
     setIsRenamingBusy(true);
     try {
-      for (const child of semuaAngsuran) {
-        const urutan = String(child.title).match(/\s+ke\s+(\d+)\s*$/i);
-        const nomor = urutan ? urutan[1] : semuaAngsuran.indexOf(child) + 1;
-        await onUpdateTransaction?.({
-          ...child,
-          title: formatInstallmentTitle(nextBase, nomor),
-        });
+      // Ubah dulu, lalu tambah, baru hapus. Kalau menghapus duluan dan
+      // langkah berikutnya gagal, angsuran yang sudah terhapus tidak bisa
+      // dikembalikan.
+      for (const { patch } of rencana.ubah) {
+        await onUpdateTransaction?.(patch);
       }
+      for (const baris of rencana.tambah) {
+        await onAddTransaction?.(baris);
+      }
+      for (const id of rencana.hapus) {
+        await onDeleteTransaction?.(id);
+      }
+
       if (installment) {
-        await onUpdateInstallment?.({ ...installment, name: nextBase });
+        await onUpdateInstallment?.({
+          ...installment,
+          name: nextBase,
+          remainingTerm: tenorBaru,
+        });
       }
       setRenamingGroup(null);
     } finally {
@@ -759,7 +777,21 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
                                     {onUpdateTransaction && (
                                         <Pressable
                                             style={styles.installmentDelete}
-                                            onPress={() => setRenamingGroup({ key: title, value: title })}
+                                            onPress={() =>
+                                                setRenamingGroup({
+                                                    key: title,
+                                                    value: title,
+                                                    // Dihitung dari SELURUH angsuran sejudul, bukan
+                                                    // yang tampil di kartu -- kartu cuma menampilkan
+                                                    // satu jendela tagihan.
+                                                    tenor: String(
+                                                        transactions.filter(
+                                                            (t) =>
+                                                                getInstallmentBaseTitle(t.title) === title
+                                                        ).length
+                                                    ),
+                                                })
+                                            }
                                         >
                                             <Text style={styles.iconButtonText}>✎</Text>
                                         </Pressable>
@@ -788,6 +820,19 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
                                             placeholderTextColor="#94a3b8"
                                             autoFocus
                                         />
+                                        <TextInput
+                                            style={styles.groupTenorInput}
+                                            value={renamingGroup.tenor ?? ""}
+                                            onChangeText={(v) =>
+                                                setRenamingGroup((prev) => ({
+                                                    ...prev,
+                                                    tenor: v.replace(/[^\d]/g, "").slice(0, 2),
+                                                }))
+                                            }
+                                            keyboardType="number-pad"
+                                            placeholder="bln"
+                                            placeholderTextColor="#94a3b8"
+                                        />
                                         <Pressable
                                             style={[styles.groupRenameSave, isRenamingBusy && styles.disabled]}
                                             disabled={isRenamingBusy}
@@ -804,10 +849,41 @@ export default function AccountsScreen({ accounts, onAdd, onDelete, onUpdateBala
                                             <Text style={styles.bulkCancelText}>✕</Text>
                                         </Pressable>
                                     </View>
-                                    <Text style={styles.groupRenameHint}>
-                                        Semua {children.length} angsuran ikut berubah jadi "
-                                        {(renamingGroup.value || "nama").trim()} ke 1", "ke 2", dst.
-                                    </Text>
+                                    {(() => {
+                                        const semua = transactions.filter(
+                                            (t) => getInstallmentBaseTitle(t.title) === title
+                                        );
+                                        const rencana = jadwalUlangCicilan(
+                                            semua,
+                                            Number(renamingGroup.tenor) || 0,
+                                            renamingGroup.value || title
+                                        );
+                                        const nama = (renamingGroup.value || "nama").trim();
+
+                                        if (!rencana.valid) {
+                                            return (
+                                                <Text style={styles.groupRenameWarn}>
+                                                    Isi tenornya dulu (minimal 1 bulan).
+                                                </Text>
+                                            );
+                                        }
+
+                                        const tenor = rencana.ubah.length + rencana.tambah.length;
+                                        return (
+                                            <Text style={styles.groupRenameHint}>
+                                                {semua.length} angsuran jadi {tenor}: "{nama} ke 1" … "
+                                                {nama} ke {tenor}". Total {formatCurrency(rencana.total)}{" "}
+                                                tetap, per bulan jadi {formatCurrency(rencana.perBulan)}
+                                                {rencana.terakhir !== rencana.perBulan
+                                                    ? ` (terakhir ${formatCurrency(rencana.terakhir)})`
+                                                    : ""}
+                                                .
+                                                {rencana.hapus.length
+                                                    ? ` ${rencana.hapus.length} angsuran terakhir dihapus.`
+                                                    : ""}
+                                            </Text>
+                                        );
+                                    })()}
                                 </>
                             )}
 
@@ -1383,6 +1459,20 @@ const styles = StyleSheet.create({
   groupRenameInput: { backgroundColor: "#083c5a", borderColor: "rgba(244,114,182,0.22)", borderRadius: 12, borderWidth: 1, color: "#e8f3fb", flex: 1, fontSize: 12, fontWeight: "700", paddingHorizontal: 10, paddingVertical: 7 },
   groupRenameSave: { backgroundColor: "#0ea5e9", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   groupRenameSaveText: { color: "#ffffff", fontSize: 12, fontWeight: "800" },
+  groupTenorInput: {
+    width: 48,
+    borderWidth: 1,
+    borderColor: "#0f5479",
+    backgroundColor: "#06324c",
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    color: "#e8f3fb",
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  groupRenameWarn: { color: "#fb7185", fontSize: 11, fontWeight: "800", marginTop: 4 },
   groupRenameHint: { color: "#9cbed4", fontSize: 10, marginTop: 4, paddingHorizontal: 4 },
   accountGroup: { gap: 10 },
   accountGroupHeader: { alignItems: "baseline", flexDirection: "row", justifyContent: "space-between", gap: 10 },

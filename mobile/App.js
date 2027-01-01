@@ -1301,6 +1301,7 @@ export default function App() {
           installments={installments}
           onDeleteInstallment={handleDeleteInstallment}
           transactions={transactions}
+          onAddTransaction={addTransaction}
           onDeleteTransaction={handleDeleteTransactionById}
           onMarkPaid={handleMarkTransactionPaid}
           onUpdateTransaction={updateTransaction}

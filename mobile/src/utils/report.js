@@ -240,15 +240,28 @@ export const yearSummary = (
  * angkanya jadi beda dengan laporan bulanan maupun tahunan, yang dari dulu
  * menyaringnya. Satu kalimat tidak boleh punya dua angka.
  */
-export const totalSpentSinceStart = (transactions = [], todayStr = "") =>
-  transactions
+// Awal tahun yang sedang berjalan, diambil dari tanggal hari ini.
+//
+// Dulu batasnya dipatok "2026-01-01". Begitu ganti tahun, kartu "Uang yang
+// sudah keluar" jadi menumpuk 2026 + 2027 dalam satu angka -- dan angka
+// gabungan seperti itu tidak memberi tahu apa pun tentang tahun yang sedang
+// dijalani. Sekarang ikut tahunnya, jadi tiap 1 Januari mulai dari nol lagi.
+export const awalTahunBerjalan = (todayStr = "") => {
+  const tahun = String(todayStr || "").slice(0, 4);
+  return /^\d{4}$/.test(tahun) ? tahun + "-01-01" : "2026-01-01";
+};
+
+export const totalSpentSinceStart = (transactions = [], todayStr = "") => {
+  const mulai = awalTahunBerjalan(todayStr);
+  return transactions
     .filter(
       (t) =>
         isExpense(t) &&
-        String(t.date) >= "2026-01-01" &&
+        String(t.date) >= mulai &&
         (t.paidAt || String(t.date).slice(0, 10) <= todayStr)
     )
     .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+};
 
 // Uang "Spend Bulanan" yang sudah benar-benar keluar bulan ini -- angka yang
 // dipotong dari Budget Manual.

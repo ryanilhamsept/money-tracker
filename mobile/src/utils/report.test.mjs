@@ -2,7 +2,7 @@
 
 import {
   availableYears, belongsTo, expensesInYear, totalsByKey, totalsByMonth,
-  TANPA_ISI, totalSpentSinceStart, yearSummary, isCcBillPayment, isExpense,
+  TANPA_ISI, totalSpentSinceStart, awalTahunBerjalan, yearSummary, isCcBillPayment, isExpense,
   spendBulananTerpakai,
 } from "./report.js";
 
@@ -127,6 +127,20 @@ const home = [
 ];
 check("jadwal yang belum jatuh tempo tidak ikut", totalSpentSinceStart(home, HARI_INI), 433);
 check("batas 2026 dipertahankan", totalSpentSinceStart([tx("2025-06-01", 50)], HARI_INI), 0);
+
+// Batas awalnya ikut TAHUN BERJALAN, bukan dipatok 2026. Kalau dipatok, begitu
+// ganti tahun kartu ini menumpuk dua tahun jadi satu angka.
+const lintasTahun = [tx("2026-12-20", 777), tx("2027-01-05", 100), tx("2027-02-01", 50)];
+check("di 2027, belanja 2026 tidak ikut",
+  totalSpentSinceStart(lintasTahun, "2027-06-01"), 150);
+check("di 2026, belanja 2027 belum terjadi",
+  totalSpentSinceStart(lintasTahun, "2026-12-31"), 777);
+check("1 Januari sudah mulai dari nol",
+  totalSpentSinceStart([tx("2026-12-31", 999)], "2027-01-01"), 0);
+check("belanja tepat 1 Januari ikut terhitung",
+  totalSpentSinceStart([tx("2027-01-01", 25)], "2027-01-01"), 25);
+check("todayStr kosong jatuh ke batas lama", awalTahunBerjalan(""), "2026-01-01");
+check("todayStr ngaco jatuh ke batas lama", awalTahunBerjalan("bukan-tanggal"), "2026-01-01");
 
 console.log("kartu Home dan laporan tahunan tidak boleh beda angka");
 const satuTahun = [tx("2026-01-05", 100), tx("2026-12-20", 777), tx("2026-06-01", 200)];

@@ -361,7 +361,7 @@ export default function App() {
       ? monthTotals.income / (monthTotals.income + monthTotals.spending)
       : 0.5;
 
-  const totalSpentSince2026 = useMemo(
+  const totalTahunBerjalan = useMemo(
     () => totalSpentSinceStart(transactions, today()),
     [transactions]
   );
@@ -1003,8 +1003,8 @@ export default function App() {
             style={styles.lifetimeCard}
           >
             <Text style={styles.lifetimeLabel}>Uang yang sudah keluar</Text>
-            <Text style={styles.lifetimeSubtitle}>Januari 2026 - Sekarang</Text>
-            <Text style={styles.lifetimeValue}>{formatCurrency(totalSpentSince2026)}</Text>
+            <Text style={styles.lifetimeSubtitle}>Januari {today().slice(0, 4)} - Sekarang</Text>
+            <Text style={styles.lifetimeValue}>{formatCurrency(totalTahunBerjalan)}</Text>
             <View style={styles.lifetimeDivider} />
           </LinearGradient>
 
@@ -1163,9 +1163,7 @@ export default function App() {
                   ) : null}
 
                   <Text style={styles.jatahNote}>
-                    {r.tanpaJatah
-                      ? `Kepakai ${formatCurrency(r.kepakai)} — akun ini tidak dianggarkan`
-                      : `${formatCurrency(r.kepakai)} dari ${formatCurrency(r.jatah)}${r.lewat ? " — lewat jatah" : r.mepet ? " — mau habis" : ""}`}
+                    {`${formatCurrency(r.kepakai)} dari ${formatCurrency(r.jatah)}${r.lewat ? " — lewat jatah" : r.mepet ? " — mau habis" : ""}`}
                   </Text>
                 </View>
               ))}
@@ -1173,8 +1171,8 @@ export default function App() {
               {jatah.tanpaAkun > 0 && (
                 <Text style={styles.jatahTanpaAkun}>
                   {formatCurrency(jatah.tanpaAkun)} dari {jatah.barisTanpaAkun} transaksi
-                  sumbernya tidak cocok akun mana pun — ikut terhitung di total, tapi tidak
-                  masuk rincian di atas.
+                  tidak dianggarkan — ikut terhitung di total, tapi tidak masuk rincian
+                  di atas.
                 </Text>
               )}
             </View>

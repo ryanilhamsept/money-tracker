@@ -344,7 +344,7 @@ export default function App() {
                             </p>
 
                             <p className="mt-1 text-xs font-medium text-white/70">
-                                Januari 2026 - Sekarang
+                                Januari {today().slice(0, 4)} - Sekarang
                             </p>
 
                             <p className="mt-5 text-3xl font-black tracking-tight md:text-4xl xl:text-5xl">

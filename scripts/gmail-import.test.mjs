@@ -422,5 +422,51 @@ cek("tidak ada label berguna: jatuh ke subject, bukan 'Yth.'",
   mod.extractTitle(cumaSapaan, "Notifikasi Transaksi", bankBca), "Notifikasi Transaksi");
 }
 
+{
+const cek = (nama, dapat, harap) => {
+  const ok = dapat === harap;
+  if (ok) lolos++; else gagal++;
+  console.log((ok ? "  OK   " : "GAGAL  ") + nama);
+  if (!ok) console.log("         dapat " + JSON.stringify(dapat) + " mau " + JSON.stringify(harap));
+};
+
+// Email "Internet Transaction Journal" BCA memuat kolom "Merchant PAN" (nomor
+// kartu merchant) dan "Merchant Location", sementara nama tokonya justru ada
+// di label lain: "Payment to". Kalau "Merchant" cocok dengan "Merchant PAN",
+// judul transaksinya jadi "PAN".
+const jurnalBca = [
+  "Hi NAMA PEMILIK,",
+  "Status : Successful",
+  "Transaction Date : 25 Dec 2026 08:33:52",
+  "Transaction Type : QRIS Payment",
+  "Payment to : HANBAOBAO PTE LTD",
+  "Acquirer : Network for Electronic Transfers Singapore, Ltd",
+  "Merchant Location : Singapore",
+  "Merchant PAN : 9702000000024689452",
+  "Terminal ID : 23025930",
+  "Amount : SGD 4.50",
+  "Total Payment : IDR 65,008.75",
+].join("\n");
+
+const bankBca2 = { source: "BCA", dana: "Ambil dari tabungan" };
+cek("Merchant PAN tidak dikira nama toko",
+  mod.extractTitle(jurnalBca, "Internet Transaction Journal", bankBca2),
+  "HANBAOBAO PTE LTD");
+cek("Merchant Location juga tidak dikira nama toko",
+  /PAN|Singapore/.test(mod.extractTitle(jurnalBca, "x", bankBca2)), false);
+
+// Label merchant yang sah tetap menang atas label penerima.
+const adaKeduanya = ["Kepada Yth.", "Merchant : TOKO BUKU", "Penerima : SESEORANG"].join("\n");
+cek("label merchant sah tetap dipakai",
+  mod.extractTitle(adaKeduanya, "x", bankBca2), "TOKO BUKU");
+
+// Kolom lain yang berawalan "Merchant" juga tidak boleh lolos.
+for (const kolom of ["Merchant ID", "Merchant Code", "Merchant Category", "Merchant City"]) {
+  const body = [kolom + " : 12345", "Payment to : WARUNG SEBELAH"].join("\n");
+  cek(kolom + " tidak dikira nama toko",
+    mod.extractTitle(body, "x", bankBca2), "WARUNG SEBELAH");
+}
+}
+
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

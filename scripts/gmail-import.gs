@@ -598,8 +598,15 @@ function extractTitle(body, subject, bank) {
     if (order) return 'Grab* ' + order[1].trim();
   }
 
+  // "Merchant" diikuti kata-kata ini bukan nama toko, melainkan kolom lain:
+  // "Merchant PAN" nomor kartu merchant, "Merchant Location" kotanya, dsb.
+  // Tanpa dikecualikan, judul transaksi jadi "PAN" -- pernah kejadian di email
+  // Internet Transaction Journal BCA, yang memuat Merchant PAN tapi menaruh
+  // nama tokonya di label lain ("Payment to").
   const MERCHANT_LABELS =
-    'Merchant\\s*\\/\\s*ATM|Merchant(?!\\s*Location)|Order from|Pesanan dari|Nama Produk';
+    'Merchant\\s*\\/\\s*ATM' +
+    '|Merchant(?!\\s*(?:PAN|Location|ID|Code|Category|City|Country|Type)\\b)' +
+    '|Order from|Pesanan dari|Nama Produk';
 
   const cobaLabel = function (labels) {
     const re = new RegExp('(?:' + labels + ')\\s*:?\\s*\\n?\\s*([^\\n]{2,60})', 'gi');

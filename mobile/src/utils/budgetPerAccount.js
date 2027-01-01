@@ -33,9 +33,6 @@ export const jatahPerAkun = (
   const pakai = spendBulananRealisasi(transactions, bulan, todayStr);
 
   const perId = new Map();
-  // Akun yang jatahnya nol tetap ikut DITAMPILKAN kalau ternyata dipakai
-  // belanja. Menyembunyikannya berarti belanja yang tidak dianggarkan hilang
-  // dari layar, padahal itu justru yang perlu dilihat.
   accounts.forEach((a) => {
     perId.set(a.id, {
       account: a,
@@ -45,9 +42,15 @@ export const jatahPerAkun = (
     });
   });
 
-  // Belanja yang sumbernya tidak cocok dengan akun mana pun. Tanpa ember ini
-  // uangnya lenyap dari rincian, dan jumlah per akun tidak akan pernah sama
-  // dengan total -- selisih yang membingungkan tanpa petunjuk sebabnya.
+  // Belanja yang tidak punya jatah: sumbernya tidak cocok akun mana pun, ATAU
+  // akunnya ada tapi jatah bulanannya belum diisi.
+  //
+  // Akun tanpa jatah dulu tetap ditampilkan sebagai barisnya sendiri. Hasilnya
+  // baris bernilai minus dengan catatan "akun ini tidak dianggarkan" -- ramai,
+  // dan angka minusnya terbaca seperti jatah yang jebol padahal jatahnya
+  // memang tidak pernah ada. Sekarang barisnya tidak digambar, tapi uangnya
+  // pindah ke ember ini, bukan hilang: tanpa itu jumlah per akun tidak akan
+  // pernah sama dengan totalnya, dan selisihnya tidak ada petunjuk sebabnya.
   let tanpaAkun = 0;
   let barisTanpaAkun = 0;
 
@@ -64,8 +67,17 @@ export const jatahPerAkun = (
     }
   });
 
+  // Akun tanpa jatah yang ternyata dipakai belanja: uangnya dipindahkan ke
+  // ember "tanpa jatah" supaya totalnya tetap utuh, lalu barisnya dibuang.
+  perId.forEach((r) => {
+    if (r.jatah <= 0 && r.kepakai > 0) {
+      tanpaAkun += r.kepakai;
+      barisTanpaAkun += r.baris;
+    }
+  });
+
   const rincian = [...perId.values()]
-    .filter((r) => r.jatah > 0 || r.kepakai > 0)
+    .filter((r) => r.jatah > 0)
     .map((r) => {
       const sisa = r.jatah - r.kepakai;
       return {
@@ -77,7 +89,6 @@ export const jatahPerAkun = (
         lewat: r.jatah > 0 && r.kepakai > r.jatah,
         // Mau habis: di atas 85% tapi belum lewat.
         mepet: r.jatah > 0 && r.kepakai <= r.jatah && r.kepakai / r.jatah >= 0.85,
-        tanpaJatah: r.jatah <= 0 && r.kepakai > 0,
       };
     })
     .sort((a, b) => b.kepakai - a.kepakai);

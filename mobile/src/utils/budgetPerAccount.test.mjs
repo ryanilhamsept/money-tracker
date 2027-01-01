@@ -62,14 +62,21 @@ console.log("penanda");
 
 console.log("akun tanpa jatah tapi dipakai");
 {
-  // Ini yang paling penting kelihatan: belanja dari rekening yang tidak
-  // dianggarkan. Disembunyikan = uangnya hilang dari layar.
+  // Akunnya tidak digambar sebagai baris sendiri -- barisnya dulu bernilai
+  // minus dengan catatan "tidak dianggarkan", dan minus itu terbaca seperti
+  // jatah jebol padahal jatahnya memang tidak pernah ada.
+  //
+  // Tapi uangnya TIDAK BOLEH hilang: dia pindah ke ember "tanpa jatah",
+  // supaya jumlah per akun tetap bisa dicocokkan dengan totalnya.
   const h = jatahPerAkun(akun, [tx({ source: "Mandiri", amount: 150000 })], BULAN, HARI);
-  check("tetap muncul", Boolean(cari(h, "Mandiri")), true);
-  check("ditandai tanpa jatah", cari(h, "Mandiri").tanpaJatah, true);
-  check("persennya null, bukan 0 atau 100", cari(h, "Mandiri").persen, null);
-  check("tidak ikut ditandai lewat", cari(h, "Mandiri").lewat, false);
-  check("sisanya minus sebesar belanjanya", cari(h, "Mandiri").sisa, -150000);
+  check("barisnya tidak digambar", Boolean(cari(h, "Mandiri")), false);
+  check("uangnya pindah ke ember tanpa jatah", h.tanpaAkun, 150000);
+  check("jumlah transaksinya ikut pindah", h.barisTanpaAkun, 1);
+  check("total kepakai tetap utuh", h.totalKepakai, 150000);
+  check("tidak ada baris yang jatahnya nol",
+    h.rincian.every((r) => r.jatah > 0), true);
+  check("rincian + ember = total",
+    h.rincian.reduce((s, r) => s + r.kepakai, 0) + h.tanpaAkun, h.totalKepakai);
 }
 
 console.log("sumber yang tidak cocok akun mana pun");

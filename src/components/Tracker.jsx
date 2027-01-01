@@ -713,22 +713,21 @@ export default function Tracker({
                                             ) : null}
 
                                             <p className="mt-1 text-[11px] font-semibold text-slate-400">
-                                                {r.tanpaJatah
-                                                    ? `Kepakai ${formatCurrency(r.kepakai)} — akun ini tidak dianggarkan`
-                                                    : `${formatCurrency(r.kepakai)} dari ${formatCurrency(r.jatah)}${r.lewat ? " — lewat jatah" : r.mepet ? " — mau habis" : ""}`}
+                                                {`${formatCurrency(r.kepakai)} dari ${formatCurrency(r.jatah)}${r.lewat ? " — lewat jatah" : r.mepet ? " — mau habis" : ""}`}
                                             </p>
                                         </li>
                                     ))}
                                 </ul>
 
-                                {/* Belanja yang sumbernya tidak cocok akun mana pun. Tanpa
-                                    baris ini, jumlah per akun tidak akan pernah sama dengan
-                                    totalnya dan selisihnya tidak ada petunjuk sebabnya. */}
+                                {/* Belanja yang tidak punya jatah: akunnya tidak dianggarkan,
+                                    atau sumbernya tidak cocok akun mana pun. Tanpa baris ini,
+                                    jumlah per akun tidak akan pernah sama dengan totalnya dan
+                                    selisihnya tidak ada petunjuk sebabnya. */}
                                 {jatah.tanpaAkun > 0 && (
                                     <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-700">
                                         {formatCurrency(jatah.tanpaAkun)} dari {jatah.barisTanpaAkun} transaksi
-                                        sumbernya tidak cocok akun mana pun — ikut terhitung di total, tapi
-                                        tidak masuk rincian di atas.
+                                        tidak dianggarkan — ikut terhitung di total, tapi tidak masuk
+                                        rincian di atas.
                                     </p>
                                 )}
                             </div>

@@ -608,8 +608,15 @@ function extractTitle(body, subject, bank) {
     '|Merchant(?!\\s*(?:PAN|Location|ID|Code|Category|City|Country|Type)\\b)' +
     '|Order from|Pesanan dari|Nama Produk';
 
+  // Sebagian email menaruh nilainya dalam tabel, yang setelah tag-nya dibuang
+  // jadi "| Payment to | : | PT Kereta Commuter Indone |". Pemisahnya karena
+  // itu ikut menelan pipa, dan nilainya berhenti di pipa berikutnya -- kalau
+  // tidak, judulnya jadi "| : | PT Kereta Commuter Indone |".
   const cobaLabel = function (labels) {
-    const re = new RegExp('(?:' + labels + ')\\s*:?\\s*\\n?\\s*([^\\n]{2,60})', 'gi');
+    const re = new RegExp(
+      '(?:' + labels + ')[ \\t|]*:?[ \\t|]*\\n?[ \\t|]*:?[ \\t|]*([^\\n|]{2,60})',
+      'gi'
+    );
     let hit;
     while ((hit = re.exec(body)) !== null) {
       const isi = hit[1].trim();

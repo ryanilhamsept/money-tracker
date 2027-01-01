@@ -457,6 +457,19 @@ cek("Merchant Location juga tidak dikira nama toko",
 
 // Label merchant yang sah tetap menang atas label penerima.
 const adaKeduanya = ["Kepada Yth.", "Merchant : TOKO BUKU", "Penerima : SESEORANG"].join("\n");
+// Format tabel: setelah tag HTML dibuang, barisnya jadi "| Label | : | nilai |".
+const tabelPipa = [
+  "| Status | : | Successful |",
+  "| Transaction Date | : | 01 Jan 2027 09:25:11 |",
+  "| Payment to | : | PT Kereta Commuter Indone |",
+  "| Merchant Location | : | JAKARTA PUSAT, 10120, ID |",
+  "| Merchant PAN | : | 9360091434946389335 |",
+  "| Total Payment | : | IDR 85,000.00 |",
+].join("\n");
+cek("format tabel pipa: pipanya tidak ikut ke judul",
+  mod.extractTitle(tabelPipa, "Internet Transaction Journal", bankBca2),
+  "PT Kereta Commuter Indone");
+
 cek("label merchant sah tetap dipakai",
   mod.extractTitle(adaKeduanya, "x", bankBca2), "TOKO BUKU");
 
